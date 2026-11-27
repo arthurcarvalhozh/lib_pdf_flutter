@@ -33,7 +33,7 @@ final bytes = await PdfDocument(
 - Gradientes lineares e radiais, opacidade (como grupo, igual à camada do Flutter), modos de mistura, recortes e transformações saem em vetor. Sombras, desfoques, filtros de cor e gradientes de varredura saem como imagem só naquele trecho.
 - `buildWithReport()` devolve, além dos bytes, os tempos e os avisos: o que não saiu em vetor ou não saiu fiel ao Flutter, como uma sombra rasterizada. Em modo debug, `build()` escreve esses avisos no console.
 
-O que ainda falta (cabeçalho e rodapé por página, SVG, o tema do app dentro do PDF, a fonte do chinês nos apps) está nas etapas do plano.
+O que ainda falta (cabeçalho e rodapé por página, SVG, o tema do app dentro do PDF, a configuração da fonte chinesa nos apps) está nas etapas do plano.
 
 ## Desenvolvimento
 
