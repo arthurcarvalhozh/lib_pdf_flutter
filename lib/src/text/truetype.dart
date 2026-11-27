@@ -1,18 +1,32 @@
 import 'dart:typed_data';
 
 import '../document/pdf_writer.dart';
+import 'cff.dart';
 
-/// Leitura de um arquivo TrueType (contornos `glyf`): métricas, mapa de
-/// caracteres e o subset com só os glifos usados.
+/// Leitura de uma fonte TrueType ou OpenType: métricas, mapa de caracteres
+/// e contornos. Com contornos `glyf`, sabe fazer o subset que vai para o
+/// PDF; com contornos CFF ([cff]), os glifos vão para o PDF como desenho
+/// (fonte Type 3).
+///
+/// Aceita coleções (`.ttc`, como as fontes CJK do Android): [faceIndex]
+/// escolhe a face.
 class TrueTypeFont {
-  TrueTypeFont(this.bytes) : _data = ByteData.sublistView(bytes) {
+  TrueTypeFont(this.bytes, {int faceIndex = 0}) : _data = ByteData.sublistView(bytes) {
+    if (bytes.length < 12) throw const FormatException('Arquivo curto demais para ser uma fonte');
+    _directory =
+        _u32(0) ==
+            0x74746366 // 'ttcf'
+        ? _collectionFace(faceIndex)
+        : 0;
     _readTables();
-    if (!_tables.containsKey('glyf')) {
-      throw FormatException(
-        _tables.containsKey('CFF ') || _tables.containsKey('CFF2')
-            ? 'Fonte OpenType com contornos CFF; a lib embute só TrueType (glyf)'
-            : 'Fonte sem a tabela glyf',
-      );
+    if (_tables.containsKey('glyf')) {
+      cff = null;
+    } else if (_tables.containsKey('CFF ')) {
+      cff = CffOutlines(bytes, _tables['CFF ']!);
+    } else if (_tables.containsKey('CFF2')) {
+      throw const FormatException('Fonte variável CFF2 ainda não suportada');
+    } else {
+      throw const FormatException('Fonte sem contornos (glyf ou CFF)');
     }
     _readHead();
     _readHhea();
@@ -26,6 +40,24 @@ class TrueTypeFont {
 
   final Uint8List bytes;
   final ByteData _data;
+  late final int _directory;
+
+  /// Contornos CFF, quando a fonte não é TrueType.
+  late final CffOutlines? cff;
+  bool get isCff => cff != null;
+
+  /// Quantas faces há em [bytes]: 1, ou o número de faces da coleção.
+  static int faceCount(Uint8List bytes) {
+    final data = ByteData.sublistView(bytes);
+    return bytes.length >= 12 && data.getUint32(0) == 0x74746366 ? data.getUint32(8) : 1;
+  }
+
+  int _collectionFace(int index) {
+    final count = _u32(8);
+    if (index < 0 || index >= count) throw FormatException('A coleção tem $count faces; pedida a $index');
+    return _u32(12 + index * 4);
+  }
+
   final Map<String, int> _tables = {};
   final Map<String, int> _lengths = {};
 
@@ -70,9 +102,9 @@ class TrueTypeFont {
   }
 
   void _readTables() {
-    final n = _u16(4);
+    final n = _u16(_directory + 4);
     for (var i = 0; i < n; i++) {
-      final r = 12 + i * 16;
+      final r = _directory + 12 + i * 16;
       final tag = String.fromCharCodes(bytes.sublist(r, r + 4));
       _tables[tag] = _u32(r + 8);
       _lengths[tag] = _u32(r + 12);
@@ -244,6 +276,7 @@ class TrueTypeFont {
   /// licença) só vai com [withName], para fontes que o Flutter vai carregar,
   /// como as de teste.
   TrueTypeSubset subset(Iterable<int> glyphs, {Map<int, int>? cmap, bool withName = false}) {
+    if (isCff) throw StateError('subset só para fontes TrueType (glyf)');
     final keep = <int>{0};
     final pending = [...glyphs.where((g) => g >= 0 && g < numGlyphs)];
     while (pending.isNotEmpty) {
@@ -473,12 +506,16 @@ class TrueTypeSubset {
   final Map<int, int> newGlyph;
 }
 
-/// Uma fonte TrueType embutida no PDF como Type0/CIDFontType2 com
-/// codificação Identity-H: o texto é escrito pelo número de glifo da fonte
-/// original (o CID), e o `ToUnicode` permite copiar e pesquisar.
+/// Uma fonte embutida no PDF, com `ToUnicode` para copiar e pesquisar.
 ///
-/// Só os glifos usados vão para o arquivo (subset, com nome `ABCDEF+Nome`);
-/// o `CIDToGIDMap` liga o número original ao número no subset.
+/// TrueType vai como Type0/CIDFontType2 com codificação Identity-H: o texto
+/// é escrito pelo número de glifo da fonte original (o CID). Só os glifos
+/// usados vão para o arquivo (subset, com nome `ABCDEF+Nome`); o
+/// `CIDToGIDMap` liga o número original ao número no subset.
+///
+/// CFF (ícones, fontes CJK do Android) vai como fontes Type 3: cada glifo
+/// usado é um desenho em vetor, em grupos de até 256 glifos (`F2`, `F2.1`,
+/// ...). Sem subset de CFF para fazer, e o texto continua copiável.
 class PdfEmbeddedFont {
   PdfEmbeddedFont(this.font, this.resourceName, {this.weight = 400, this.italic = false});
 
@@ -506,7 +543,64 @@ class PdfEmbeddedFont {
   /// Avanço do glifo em milésimos do tamanho da fonte (espaço de texto PDF).
   double advance1000(int glyph) => font.advanceOf(glyph) * 1000 / font.unitsPerEm;
 
-  PdfRef write(PdfWriter w) {
+  final Map<int, int> _type3Index = {}; // glifo → ordem de uso (CFF)
+
+  /// O recurso e o código (em hexadecimal) com que [glyph] é escrito no
+  /// texto do PDF.
+  (String, String) code(int glyph) {
+    if (!font.isCff) return (resourceName, glyph.toRadixString(16).padLeft(4, '0'));
+    final i = _type3Index.putIfAbsent(glyph, () => _type3Index.length);
+    final group = i ~/ 256;
+    return (group == 0 ? resourceName : '$resourceName.$group', (i % 256).toRadixString(16).padLeft(2, '0'));
+  }
+
+  /// Escreve a fonte e devolve o objeto de cada recurso que ela ocupa.
+  Map<String, PdfRef> write(PdfWriter w) => font.isCff ? _writeType3(w) : {resourceName: _writeTrueType(w)};
+
+  Map<String, PdfRef> _writeType3(PdfWriter w) {
+    final cff = font.cff!;
+    final byIndex = {for (final e in _type3Index.entries) e.value: e.key};
+    final scale = (1 / font.unitsPerEm).toStringAsFixed(10);
+    final result = <String, PdfRef>{};
+    for (var group = 0; group * 256 < byIndex.length; group++) {
+      final glyphs = [for (var i = group * 256; i < byIndex.length && i < group * 256 + 256; i++) byIndex[i]!];
+      final procs = <String, Object>{};
+      final names = <Object>[0];
+      final widths = <Object>[];
+      for (final g in glyphs) {
+        final advance = font.advanceOf(g);
+        final outline = cff.glyph(g);
+        final b = outline?.bbox;
+        // d1: só a forma; a cor é a do texto.
+        final ops = b == null
+            ? '$advance 0 0 0 0 0 d1\n'
+            : '$advance 0 ${b[0].floor()} ${b[1].floor()} ${b[2].ceil()} ${b[3].ceil()} d1\n${outline!.ops}f\n';
+        procs['g$g'] = w.addStream({}, ops.codeUnits);
+        names.add(PdfName('g$g'));
+        widths.add(advance);
+      }
+      final name = group == 0 ? resourceName : '$resourceName.$group';
+      result[name] = w.add(<String, Object>{
+        'Type': const PdfName('Font'),
+        'Subtype': const PdfName('Type3'),
+        'FontBBox': font.bbox,
+        'FontMatrix': PdfRaw('[$scale 0 0 $scale 0 0]'),
+        'CharProcs': procs,
+        'Encoding': <String, Object>{'Type': const PdfName('Encoding'), 'Differences': names},
+        'FirstChar': 0,
+        'LastChar': glyphs.length - 1,
+        'Widths': widths,
+        'Resources': <String, Object>{},
+        'ToUnicode': w.addStream(
+          {},
+          _toUnicodeCMap([for (var k = 0; k < glyphs.length; k++) (k, _usedGlyphs[glyphs[k]]!)], 1).codeUnits,
+        ),
+      });
+    }
+    return result;
+  }
+
+  PdfRef _writeTrueType(PdfWriter w) {
     double s(int v) => v * 1000 / font.unitsPerEm;
     final glyphs = _usedGlyphs.keys.toList()..sort();
     final subset = font.subset(glyphs, cmap: {for (final e in _usedGlyphs.entries) e.value: e.key});
@@ -544,7 +638,13 @@ class PdfEmbeddedFont {
       'W': PdfRaw(widths.toString()),
       'CIDToGIDMap': w.addStream({}, cidToGid),
     });
-    final toUnicode = w.addStream({}, _toUnicodeCMap(glyphs).codeUnits);
+    final toUnicode = w.addStream(
+      {},
+      _toUnicodeCMap([
+        for (final g in glyphs)
+          if (g != 0) (g, _usedGlyphs[g]!),
+      ], 2).codeUnits,
+    );
     return w.add(<String, Object>{
       'Type': const PdfName('Font'),
       'Subtype': const PdfName('Type0'),
@@ -570,7 +670,10 @@ class PdfEmbeddedFont {
     return b.toString();
   }
 
-  String _toUnicodeCMap(List<int> glyphs) {
+  /// CMap de código (com [bytes] bytes) para o texto Unicode.
+  static String _toUnicodeCMap(List<(int, int)> mapping, int bytes) {
+    final digits = bytes * 2;
+    String hex(int code) => code.toRadixString(16).padLeft(digits, '0');
     final b = StringBuffer()
       ..writeln('/CIDInit /ProcSet findresource begin')
       ..writeln('12 dict begin')
@@ -579,16 +682,14 @@ class PdfEmbeddedFont {
       ..writeln('/CMapName /Adobe-Identity-UCS def')
       ..writeln('/CMapType 2 def')
       ..writeln('1 begincodespacerange')
-      ..writeln('<0000> <FFFF>')
+      ..writeln('<${hex(0)}> <${hex((1 << (bytes * 8)) - 1)}>')
       ..writeln('endcodespacerange');
-    final mapped = glyphs.where((g) => g != 0).toList();
-    for (var i = 0; i < mapped.length; i += 100) {
-      final chunk = mapped.sublist(i, i + 100 > mapped.length ? mapped.length : i + 100);
+    for (var i = 0; i < mapping.length; i += 100) {
+      final chunk = mapping.sublist(i, i + 100 > mapping.length ? mapping.length : i + 100);
       b.writeln('${chunk.length} beginbfchar');
-      for (final g in chunk) {
-        final units = String.fromCharCode(_usedGlyphs[g]!).codeUnits;
-        final hex = units.map((u) => u.toRadixString(16).padLeft(4, '0')).join();
-        b.writeln('<${g.toRadixString(16).padLeft(4, '0')}> <$hex>');
+      for (final (code, codePoint) in chunk) {
+        final units = String.fromCharCode(codePoint).codeUnits;
+        b.writeln('<${hex(code)}> <${units.map((u) => u.toRadixString(16).padLeft(4, '0')).join()}>');
       }
       b.writeln('endbfchar');
     }

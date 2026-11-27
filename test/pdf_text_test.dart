@@ -5,8 +5,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lib_pdf/lib_pdf.dart';
 import 'package:lib_pdf/src/text/truetype.dart';
@@ -72,17 +72,64 @@ void main() {
       expect(font.glyphFor('B'.runes.first), 0);
     });
 
-    test('fonte CFF é recusada com mensagem clara', () {
+    test('fonte variável CFF2 é recusada com mensagem clara', () {
       final bytes = Uint8List(28);
       ByteData.sublistView(bytes)
         ..setUint32(0, 0x4F54544F) // OTTO
         ..setUint16(4, 1);
-      bytes.setRange(12, 16, 'CFF '.codeUnits);
+      bytes.setRange(12, 16, 'CFF2'.codeUnits);
       expect(
         () => TrueTypeFont(bytes),
-        throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('CFF'))),
+        throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('CFF2'))),
       );
     });
+  });
+
+  group('fontes CFF (Type 3)', () {
+    testWidgets('ícones do MaterialIcons saem em vetor, um desenho por glifo', (tester) async {
+      final icons = await loadMaterialIcons();
+      final (result, pdf) = await buildPdf(
+        tester,
+        [...fonts, icons],
+        [
+          const Row(children: [Icon(Icons.check_circle), Icon(Icons.warning), Icon(Icons.check_circle)]),
+        ],
+      );
+      expect(result.warnings, isEmpty);
+      expect(result.imageCount, 0);
+      expect(pdf.text, contains('/Subtype /Type3'));
+      // Dois glifos diferentes, cada um com o seu desenho.
+      expect(RegExp(r'/CharProcs << /g\d+ \d+ 0 R /g\d+ \d+ 0 R >>').hasMatch(pdf.text), isTrue);
+      final glyph = pdf.streams.values.firstWhere((s) => s.contains(' d1\n'));
+      expect(glyph, matches(RegExp(r'^\d+ 0 -?\d+ -?\d+ -?\d+ -?\d+ d1\n[\s\S]* c\n[\s\S]*f\n$')));
+      expect(pdf.unicodeCodePoints, containsAll([Icons.check_circle.codePoint, Icons.warning.codePoint]));
+    });
+
+    final cjk = File('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc');
+    testWidgets('fonte CJK CFF em coleção (.ttc): texto em vetor e copiável', (tester) async {
+      final bytes = cjk.readAsBytesSync();
+      // A face chinesa simplificada da coleção.
+      final face = [for (var i = 0; i < TrueTypeFont.faceCount(bytes); i++) i]
+          .firstWhere((i) => TrueTypeFont(bytes, faceIndex: i).postScriptName.startsWith('NotoSansCJKsc'));
+      final font = PdfFont(family: 'NotoSansCJK', bytes: bytes, faceIndex: face);
+      // O Flutter carrega a primeira face da coleção (japonesa); os
+      // ideogramas têm a mesma largura em todas.
+      await tester.runAsync(
+        () => (FontLoader('NotoSansCJK')..addFont(Future.value(ByteData.sublistView(bytes)))).load(),
+      );
+      final (result, pdf) = await buildPdf(
+        tester,
+        [...fonts, font],
+        [
+          const Text('报告详情 Relatório', style: TextStyle(fontFamilyFallback: ['NotoSansCJK'])),
+        ],
+      );
+      expect(result.warnings, isEmpty);
+      expect(result.rasterizedTextCount, 0);
+      expect(pdf.text, contains('/Subtype /Type3'));
+      expect(pdf.unicodeCodePoints, containsAll('报告详情'.runes));
+      expect(result.bytes.length, lessThan(60000));
+    }, skip: !cjk.existsSync());
   });
 
   group('escolha da fonte', () {
@@ -93,9 +140,26 @@ void main() {
         [const Text('Relatório 报告详情', style: TextStyle(fontFamily: 'Montserrat'))],
       );
       expect(result.rasterizedTextCount, 0);
-      expect(result.warnings, isEmpty);
       expect(usedFonts(pdf.pageContents.single).length, 2);
       expect(pdf.unicodeCodePoints, containsAll('报告详情'.runes));
+      // Sem fontFamilyFallback, o Flutter do teste mede o chinês com a fonte
+      // de teste dele, não com a registrada no PDF: a lib avisa. No app, a
+      // fonte registrada tem de ser a mesma que o Flutter usa na tela.
+      expect(result.warnings.keys.single, contains('larguras diferentes das medidas pelo Flutter'));
+    });
+
+    testWidgets('com fontFamilyFallback, o Flutter e o PDF usam a mesma fonte: sem aviso', (tester) async {
+      final (result, _) = await buildPdf(
+        tester,
+        [...fonts, chinese],
+        [
+          const Text(
+            'Relatório 报告详情',
+            style: TextStyle(fontFamily: 'Montserrat', fontFamilyFallback: ['DroidSansFallback']),
+          ),
+        ],
+      );
+      expect(result.warnings, isEmpty);
     });
 
     testWidgets('caractere sem fonte nenhuma: o parágrafo vira imagem, com aviso', (tester) async {
@@ -108,7 +172,7 @@ void main() {
       final (result, pdf) = await buildPdf(tester, fonts, [
         const Text('Texto', style: TextStyle(fontFamily: 'Inexistente')),
       ]);
-      expect(result.warnings.keys.single, contains('"Inexistente"'));
+      expect(result.warnings.keys, contains(contains('"Inexistente"')));
       expect(usedFonts(pdf.pageContents.single), hasLength(1));
     });
 

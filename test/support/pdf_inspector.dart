@@ -61,8 +61,10 @@ class PdfInspector {
   /// caractere pode ser copiado do PDF.
   Set<int> get unicodeCodePoints {
     final cps = <int>{};
+    final blocks = RegExp(r'beginbfchar([\s\S]*?)endbfchar');
     for (final s in streams.values.where((s) => s.contains('beginbfchar'))) {
-      for (final m in RegExp(r'<[0-9A-Fa-f]+> <([0-9A-Fa-f]+)>').allMatches(s)) {
+      final pairs = blocks.allMatches(s).map((b) => b.group(1)!).join('\n');
+      for (final m in RegExp(r'<[0-9A-Fa-f]+> <([0-9A-Fa-f]+)>').allMatches(pairs)) {
         final hex = m.group(1)!;
         final units = [for (var i = 0; i < hex.length; i += 4) int.parse(hex.substring(i, i + 4), radix: 16)];
         cps.addAll(String.fromCharCodes(units).runes);

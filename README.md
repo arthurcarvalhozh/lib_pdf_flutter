@@ -11,10 +11,7 @@
 import 'package:lib_pdf/lib_pdf.dart';
 
 final bytes = await PdfDocument(
-  fonts: [
-    await PdfFont.asset('assets/fonts/Montserrat-Regular.ttf', family: 'Montserrat'),
-    await PdfFont.asset('assets/fonts/Montserrat-Bold.ttf', family: 'Montserrat', weight: FontWeight.bold),
-  ],
+  textStyle: const TextStyle(fontFamily: 'Montserrat', fontSize: 9, color: Colors.black),
   title: 'Relatório',
   creator: 'diagnox 3.7.3',
   pages: [
@@ -29,13 +26,14 @@ final bytes = await PdfDocument(
 
 - Os `children` são widgets do Flutter: `Text`, `Table`, `Row`, `Container`, `ClipRRect`, `Opacity`, `CustomPaint`, gráficos do `fl_chart`, `QrImageView`...
 - A lib quebra a página entre linhas de texto e de tabela, nunca no meio delas. `KeepTogether` mantém um bloco inteiro na mesma página.
-- Cada família e peso usado num `TextStyle` precisa estar registrado em `fonts` e também declarado no `pubspec.yaml` do app, porque quem mede o texto é o Flutter.
+- As fontes declaradas no `pubspec.yaml` do app são achadas sozinhas, pelo nome da família. `fonts: [PdfFont(...)]` é só para o que o app não declara (aceita TrueType, OpenType CFF e `.ttc`; `PdfFont.file` lê uma fonte do sistema). A fonte do PDF tem de ser a mesma que o Flutter usou para medir: se não for, a lib avisa.
+- O texto sai como texto real, copiável, com as quebras de linha, o alinhamento e o espaçamento da tela, e as fontes vão em subset (só os glifos usados). Peso, itálico e negrito sintéticos, sublinhado e afins, fundo, sombra, reticências, `WidgetSpan` e `Icon` (em vetor) funcionam. Caractere que a família não tem sai na `fontFamilyFallback` ou em outra fonte registrada que o tenha.
 - Os metadados (`title`, `author`, `subject`, `keywords`, `creator`, `creationDate`) aparecem nas propriedades do arquivo. `PdfPageFormat` tem A3, A4, A5, Carta e Legal, `.landscape`, `.portrait` e `PdfPageFormat.millimeters(largura, altura)`; cada `MultiPage` pode ter o seu.
 - Com a mesma `creationDate`, o mesmo documento gera sempre os mesmos bytes.
 - Gradientes lineares e radiais, opacidade (como grupo, igual à camada do Flutter), modos de mistura, recortes e transformações saem em vetor. Sombras, desfoques, filtros de cor e gradientes de varredura saem como imagem só naquele trecho.
 - `buildWithReport()` devolve, além dos bytes, os tempos e os avisos: o que não saiu em vetor ou não saiu fiel ao Flutter, como uma sombra rasterizada. Em modo debug, `build()` escreve esses avisos no console.
 
-O que ainda falta (cabeçalho e rodapé por página, subset de fontes, SVG, o tema do app dentro do PDF) está nas etapas do plano.
+O que ainda falta (cabeçalho e rodapé por página, SVG, o tema do app dentro do PDF, a fonte do chinês nos apps) está nas etapas do plano.
 
 ## Desenvolvimento
 
@@ -55,6 +53,6 @@ benchmark/run_android.sh            # mede num aparelho Android conectado (insta
 | `lib/` | O pacote. API pública em `lib/lib_pdf.dart` |
 | `example/` | App de exemplo com um relatório no molde do relatório de NOx, também usado para medir |
 | `benchmark/` | Script de medida em aparelho |
-| `tool/` | Comparação visual dos PDFs com a pintura do Flutter |
+| `tool/` | Comparação visual dos PDFs com a pintura do Flutter (`visual_diff.py`) e subset de fontes para os testes (`subset_font.dart`) |
 | `docs/` | [Plano](docs/plano-de-desenvolvimento.md), [resultado da prova de conceito](docs/prova-de-conceito.md) e [linha de base](docs/linha-de-base.md) |
 | `poc/` | Prova de conceito da etapa 1, mantida só como referência |

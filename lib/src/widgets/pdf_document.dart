@@ -96,7 +96,7 @@ class PdfDocument {
     final resources = PdfResources();
     final registry = PdfFontRegistry(resources, log);
     for (final f in fonts) {
-      registry.register(f.family, f.bytes);
+      registry.register(f.family, f.bytes, faceIndex: f.faceIndex);
     }
     final paragraphs = PdfParagraphPainter(registry, log);
     final style = textStyle?.fontFamily != null
@@ -169,8 +169,8 @@ class PdfDocument {
     final pagesRef = w.reserve();
     final resourcesRef = w.reserve();
     final fontRefs = <String, Object>{
-      for (final e in resources.fonts.entries)
-        if (e.value.isUsed) e.key: e.value.write(w),
+      for (final font in resources.fonts.values)
+        if (font.isUsed) ...font.write(w),
     };
     final xobjects = <String, Object>{};
     for (final pending in resources.images) {

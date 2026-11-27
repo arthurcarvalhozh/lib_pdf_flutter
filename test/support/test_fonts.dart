@@ -30,3 +30,16 @@ Future<PdfFont> loadChineseTestFont() async {
   await (FontLoader(font.family)..addFont(Future.value(ByteData.sublistView(font.bytes)))).load();
   return font;
 }
+
+/// O MaterialIcons do SDK do Flutter (fonte OpenType CFF), registrado no
+/// motor para o `Icon` e pronto para a lib.
+Future<PdfFont> loadMaterialIcons() async {
+  // O flutter_tester fica em <flutter>/bin/cache/artifacts/engine/...
+  final cache = Platform.resolvedExecutable.substring(0, Platform.resolvedExecutable.indexOf('/bin/cache/'));
+  final font = PdfFont(
+    family: 'MaterialIcons',
+    bytes: File('$cache/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf').readAsBytesSync(),
+  );
+  await (FontLoader(font.family)..addFont(Future.value(ByteData.sublistView(font.bytes)))).load();
+  return font;
+}

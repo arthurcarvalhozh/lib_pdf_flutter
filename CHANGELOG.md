@@ -11,3 +11,13 @@
   `ShaderMask` e `ImageFiltered` rasterizados só no trecho.
 - Correção: imagens de widgets (`Image`, `RawImage`) quebravam a geração,
   porque o `RenderImage` descartava a imagem antes da escrita.
+- Texto e fontes (etapa 5): fontes embutidas em subset, só as usadas (o
+  relatório de exemplo caiu de 469 KB para 49 KB); fontes do `pubspec.yaml`
+  carregadas sozinhas, sem `fonts:`; fallback por caractere; itálico e
+  negrito sintéticos, sublinhado/sobrelinha/tachado nos cinco estilos, fundo,
+  sombra, reticências e `WidgetSpan`; fontes CFF (ícones do `Icon`, CJK do
+  Android) em vetor como Type 3, copiáveis; `.ttc` e `PdfFont.file`. Aviso
+  quando a fonte do PDF não é a que o Flutter usou para medir.
+- Mudança: `PdfFont` não tem mais `weight`. O peso e o itálico vêm do
+  arquivo da fonte, como no Flutter. `fonts` do `PdfDocument` passou a ser
+  opcional.

@@ -18,7 +18,7 @@ void main() {
   late List<PdfFont> fonts;
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    fonts = [...await loadTestFonts(), await loadChineseTestFont()];
+    fonts = [...await loadTestFonts(), await loadChineseTestFont(), await loadMaterialIcons()];
   });
 
   final cases = <String, (Size, Widget Function(), List<String>)>{
@@ -30,6 +30,7 @@ void main() {
       ['O sensor de NOx mede', 'Centro', 'Direita', 'Ícone', 'dentro do texto'],
     ),
     'texto_chines': (const Size(320, 200), _chinese, ['报告详情', '车辆数据', 'Scania R450', '测试负责人']),
+    'texto_icones': (const Size(320, 110), _icons, ['Aprovado', 'Atenção']),
   };
 
   for (final MapEntry(key: name, value: (size, build, words)) in cases.entries) {
@@ -262,5 +263,43 @@ Widget _chinese() => Padding(
         const SizedBox(width: 150, child: Text('检测到可能的催化器堵塞，扫描以访问在线报告。', style: TextStyle(fontSize: 11))),
       ],
     ),
+  ),
+);
+
+Widget _icons() => Padding(
+  padding: const EdgeInsets.all(8),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 6,
+    children: [
+      const Row(
+        spacing: 8,
+        children: [
+          Icon(Icons.check_circle, color: Color(0xFF2E7D32), size: 32),
+          Icon(Icons.warning_amber, color: Color(0xFFF9A825), size: 32),
+          Icon(Icons.speed, color: _blue, size: 24),
+          Icon(Icons.thermostat, size: 18),
+          Icon(Icons.local_gas_station, color: Color(0xFFD32F2F), size: 40),
+          Icon(Icons.qr_code_2, size: 40),
+        ],
+      ),
+      Text.rich(
+        TextSpan(
+          style: const TextStyle(fontSize: 12),
+          children: [
+            const WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Icon(Icons.check, size: 14, color: Color(0xFF2E7D32)),
+            ),
+            const TextSpan(text: ' Aprovado   '),
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Icon(Icons.error_outline, size: 14, color: Colors.red.shade700),
+            ),
+            const TextSpan(text: ' Atenção'),
+          ],
+        ),
+      ),
+    ],
   ),
 );

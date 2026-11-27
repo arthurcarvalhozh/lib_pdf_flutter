@@ -954,24 +954,34 @@ class PdfCanvas implements Canvas {
     );
     if (!isVisible(extent)) return;
     _graphicsState(color.a, 'Normal');
-    final tj = StringBuffer('[<');
-    for (var i = 0; i < glyphs.length; i++) {
-      if (i > 0) {
-        final expected = xs[i - 1] + font.advance1000(glyphs[i - 1]) * fontSize / 1000;
-        final adjust = -(xs[i] - expected) * 1000 / fontSize;
-        if (adjust.abs() >= 0.5) tj.write('> ${_n(adjust)} <');
+    // Um trecho por recurso de fonte: fontes CFF (Type 3) ocupam vários.
+    final text = StringBuffer();
+    var start = 0;
+    while (start < glyphs.length) {
+      final (resource, _) = font.code(glyphs[start]);
+      final tj = StringBuffer('[<');
+      var i = start;
+      for (; i < glyphs.length; i++) {
+        final (r, code) = font.code(glyphs[i]);
+        if (r != resource) break;
+        if (i > start) {
+          final expected = xs[i - 1] + font.advance1000(glyphs[i - 1]) * fontSize / 1000;
+          final adjust = -(xs[i] - expected) * 1000 / fontSize;
+          if (adjust.abs() >= 0.5) tj.write('> ${_n(adjust)} <');
+        }
+        tj.write(code);
       }
-      tj.write(glyphs[i].toRadixString(16).padLeft(4, '0'));
+      tj.write('>]');
+      text.write('/$resource ${_n(fontSize)} Tf 1 0 ${_n(skew)} -1 ${_n(xs[start])} ${_n(baseline)} Tm $tj TJ ');
+      start = i;
     }
-    tj.write('>]');
     // Negrito sintético: preenche e contorna (modo 2), como o Skia engrossa
-    // o glifo. Itálico sintético: inclina 1/4, como o Skia.
-    // O modo de texto e o traço ficam no estado gráfico: q/Q os isola.
+    // o glifo. Itálico sintético: inclina 1/4, como o Skia. O modo de texto
+    // e o traço ficam no estado gráfico: q/Q os isola.
     final bold = strokeWidth > 0;
     _ops.write(
       '${bold ? 'q ${_n(strokeWidth)} w 0 j ${_rgb(color)} RG ' : ''}'
-      'BT /${font.resourceName} ${_n(fontSize)} Tf ${_rgb(color)} rg ${bold ? '2 Tr ' : ''}'
-      '1 0 ${_n(skew)} -1 ${_n(xs.first)} ${_n(baseline)} Tm $tj TJ ET${bold ? ' Q' : ''}\n',
+      'BT ${_rgb(color)} rg ${bold ? '2 Tr ' : ''}${text}ET${bold ? ' Q' : ''}\n',
     );
   }
 

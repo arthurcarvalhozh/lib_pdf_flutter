@@ -3,7 +3,7 @@
 > **O que é:** a análise de como o `package:pdf` (com o `package:printing`) é usado hoje nos dois apps e o plano, dividido em etapas, para escrever uma lib de PDF nossa que o substitua
 > **Para que serve:** alinhar a abordagem, a ordem de trabalho e as decisões em aberto antes de escrever código, e acompanhar o andamento etapa por etapa
 > **Quando consultar:** antes de começar cada etapa (seção 7), e sempre que uma pergunta da seção 11 for respondida
-> **Status:** 27/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2, 3 e 4 concluídas, com o CI verde no GitHub; a próxima é a 5 (tabela da seção 7.1).
+> **Status:** 27/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2, 3, 4 e 5 concluídas; a próxima é a 6 (tabela da seção 7.1). A fonte para chinês nos apps (pergunta 5 da seção 11) espera decisão.
 
 ## 1. Contexto
 
@@ -306,7 +306,7 @@ Cada etapa termina com testes e com um PDF de exemplo conferido em quatro leitor
 | 2 | Fundação do pacote | — | concluída em 27/11/2026, com o CI verde no GitHub |
 | 3 | Escritor PDF | — | concluída em 27/11/2026; o `qpdf --check` passou no CI. Acrobat e Android pendentes de conferência (seção 7.5) |
 | 4 | Canvas PDF | P G | concluída em 27/11/2026: os 7 casos visuais batem com a pintura do Flutter no Poppler, no Ghostscript e no PDFium (seção 7.6) |
-| 5 | Texto e fontes | P S | não iniciada |
+| 5 | Texto e fontes | P S | concluída em 27/11/2026: texto real em subset, fallback por caractere, fontes do pubspec, ícones e CJK em CFF; casos de texto batem com o Flutter nos três leitores (seção 7.7). Fonte do chinês nos apps: pergunta 5 |
 | 6 | Imagens, SVG e QR | P | não iniciada |
 | 7 | Paginação | P S | não iniciada |
 | 8 | Cobertura de widgets | P S | não iniciada |
@@ -397,16 +397,26 @@ Sem tradução, com aviso: `drawVertices`, `drawPicture` (etapa 6, SVG), `Backdr
 
 **Objetivo:** texto real no PDF, com as fontes do app.
 
-- [ ] Registro de fontes por família e peso.
-- [ ] Leitura do arquivo TrueType, subset dos glifos usados, mapeamento para Unicode (copiar e pesquisar).
-- [ ] `Text` e `RichText`: quebras de linha do Flutter, peso, itálico, cor, sublinhado, alinhamento, `maxLines` e reticências.
-- [ ] Fallback para chinês, com fonte definida na pergunta 5 da seção 11.
-- [ ] Texto dentro de painters de terceiros: rasterização só do trecho.
-- [ ] Comportamento para família não registrada (erro claro ou fonte padrão, a decidir na etapa).
-- [ ] Subset das fontes: na prova, as três Montserrat inteiras eram 440 dos 469 KB do arquivo.
-- [ ] Ícones (`Icon`, fonte MaterialIcons), sublinhado, `WidgetSpan` e reticências.
+- [x] Registro de fontes por família. As fontes declaradas no `pubspec.yaml` do app são carregadas sozinhas, pelo `FontManifest.json`, quando o texto pede a família: os apps não precisam listar fontes no `PdfDocument`. `PdfFont` fica para o que o app não declara (e aceita `.ttc` e arquivos do sistema, com `PdfFont.file`).
+- [x] Peso e itálico como o Flutter escolhe: os gravados no arquivo da fonte (o `weight` do `pubspec.yaml` não muda nada no Flutter) e a regra de correspondência do CSS3, a mesma do Skia. Por isso `PdfFont` perdeu o parâmetro `weight`.
+- [x] Leitura do TrueType, subset dos glifos usados (com os componentes dos acentuados, nome `ABCDEF+Nome`, `CIDToGIDMap`) e `ToUnicode` para copiar e pesquisar. Fontes registradas e não usadas ficam fora do arquivo.
+- [x] Subset das fontes: o relatório de exemplo caiu de 469 KB para 49 KB.
+- [x] Fontes OpenType CFF (o MaterialIcons e as fontes CJK do Android) vão como fontes Type 3: cada glifo usado é um desenho em vetor, e o `ToUnicode` mantém o texto copiável. Coleções `.ttc` com a face escolhida. Fonte variável CFF2 ainda não (aviso claro).
+- [x] `Text` e `RichText` com as quebras, o alinhamento (inclusive justificado), o espaçamento e a altura de linha do Flutter: cada caractere vai para a posição que o Flutter calculou.
+- [x] Peso, cor (com transparência), itálico e negrito sintéticos (quando a família não tem a face, com as mesmas regras e medidas do Skia), fundo do trecho, sombra sem desfoque (com desfoque: aviso).
+- [x] Sublinhado, sobrelinha e tachado nos cinco estilos do Flutter (contínuo, duplo, pontilhado, tracejado, ondulado), com cor e espessura, nas posições que a fonte informa.
+- [x] `maxLines`, corte e reticências (no fim da linha medida pelo Flutter, que estende a caixa do último caractere por cima delas).
+- [x] `WidgetSpan`: o filho é pintado no lugar dele, dentro da linha. `Icon` sai em vetor.
+- [x] Fallback por caractere: a família pedida, depois `fontFamilyFallback`, depois qualquer fonte registrada que tenha o glifo (como o Flutter faz com as fontes do sistema). Um caractere sem fonte nenhuma rasteriza o parágrafo, com aviso.
+- [x] Família não registrada (decidido): fonte padrão e aviso, sem erro. E um aviso novo: se a largura dos glifos no PDF não bate com a que o Flutter mediu, a fonte do PDF não é a que o Flutter usou (texto sairia encavalado), e o aviso diz para carregar a mesma fonte nos dois.
+- [x] Texto dentro de painters de terceiros (`drawParagraph`): rasterização só do trecho, como já fazia; os gráficos da lib (etapa 9) resolvem o caso principal.
+- [ ] Fonte para chinês nos apps: espera a pergunta 5 da seção 11. A lib já lê os dois tipos de fonte (TrueType do app ou CFF do Android); a escolha define o que falta.
 
 **Pronto quando:** um relatório em português e um em chinês saem com o texto certo, copiável, e com as mesmas quebras de linha da tela.
+
+**Conferido em 27/11/2026:** `test/text_visual_test.dart` pinta cinco casos (estilos, decorações, layout, chinês e ícones) pelo Flutter e pela lib, e o `tool/visual_diff.py` compara: no máximo 0,43 % de pixels por caso, e as marcas que sobram são o arredondamento da linha de base que o Skia faz para o pixel, não posição errada. Para isso a comparação passou a rasterizar os dois lados a 4 pixels por ponto e reduzir para 2, o que tira o ruído de grade sem afrouxar a tolerância. O caso em chinês usa os rótulos reais de relatório do diagnox em zh-CN (fonte de teste: subset da Droid Sans Fallback) e sai com as mesmas quebras de linha da tela, inclusive o negrito sintético. O `pdftotext` devolve o texto de cada caso (português, chinês e ícones). A comparação pegou dois erros que foram corrigidos: as reticências fora do lugar e o espaço do sublinhado duplo. Para pegar erros de posição que mudam poucos pixels, `test/pdf_text_test.dart` confere as contas exatas (posição das reticências, escolha da face, negrito e itálico sintéticos, subset). O PDFium (Chrome) mostra os casos iguais a olho, incluindo os ícones em Type 3. Os 58 PDFs dos testes passam no Ghostscript estrito e no Poppler, e todas as fontes saem embutidas, em subset e com `ToUnicode`. O relatório de exemplo saiu com o texto copiável e caiu para 49 KB.
+
+No tablet (SM-X133), a fonte que o Flutter usa para chinês é a do sistema, `SECCJK-Regular.ttc` (Samsung, CFF), e o AOSP mais novo usa `NotoSansCJK-Regular.ttc` em CFF2 (fonte variável). Isso entra na pergunta 5.
 
 ### 7.8 Etapa 6: imagens, SVG e QR
 
@@ -544,6 +554,10 @@ lib_pdf/
 3. **Gráficos:** além de linha, quais tipos são necessários (barra, pizza, gauge)? O visual no papel deve ser igual ao da tela (card colorido, linha branca) ou próprio para papel (fundo branco)?
 4. ~~**Preview, salvar e compartilhar:** ficam na lib ou em cada app?~~ **Respondida em 27/11/2026:** o visualizador fica como está hoje, em cada app (`PdfPreview` do `printing`); a lib não tem preview próprio.
 5. **Fontes:** quais famílias os PDFs vão usar? De onde vem a fonte para chinês?
+   *Parte respondida pela etapa 5:* as famílias são as do `pubspec.yaml` de cada app (Montserrat nos dois, mais a DigitalFont no diagnox), carregadas pela lib sozinhas. *Falta decidir a fonte do chinês.* Hoje o app não tem fonte chinesa: na tela, o Android usa a dele (no tablet, a `SECCJK` da Samsung). O PDF precisa da mesma fonte que o Flutter usou para medir. Duas saídas:
+   - **(a) fonte do próprio aparelho:** a lib lê a fonte chinesa do sistema em `/system/fonts` (o `PdfFont.file` já lê `.ttc` e CFF; falta só achar o arquivo sozinha pelo `fonts.xml`, o que seria feito com esta escolha). Sem aumentar o app, e o PDF fica igual à tela daquele aparelho. Depende do aparelho: funciona com fontes TrueType e CFF, como a do tablet; aparelhos com a Noto CJK variável (CFF2) precisariam de suporte a CFF2, que ainda não existe. PDFs gerados em aparelhos diferentes podem sair com fontes diferentes.
+   - **(b) fonte chinesa no app**, que a lib já suporta como está (por exemplo a Noto Sans SC estática, TrueType, licença OFL; ou a Droid Sans Fallback, Apache 2.0, 3,9 MB): declarada no `pubspec.yaml` e usada como `fontFamilyFallback` no tema, para a tela e o PDF usarem a mesma. O PDF sai igual em todo aparelho e na tela, mas o app cresce alguns MB.
+   - **Recomendação:** (b), porque o relatório é um documento e deve sair igual em qualquer tablet; (a) fica como alternativa se o tamanho do app pesar.
 6. **Plataformas:** o PDF precisa ser gerado também no web e no desktop do valvulas?
 7. **Componentes de relatório:** com a abordagem B, cada app pode usar os próprios componentes de tela no PDF. Ainda vale ter componentes compartilhados (cabeçalho, seção, tabela chave/valor) na lib?
 8. **Nome e distribuição:** nome do pacote e como os apps vão depender dele (git, pub privado).

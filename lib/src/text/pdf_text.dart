@@ -43,12 +43,12 @@ class PdfFontRegistry {
   bool get isEmpty => _all.isEmpty;
 
   /// Registra uma fonte, com o peso e o itálico gravados no arquivo. Devolve
-  /// falso, com aviso, se ela não puder ser embutida (por exemplo, OpenType
-  /// com contornos CFF).
-  bool register(String family, Uint8List bytes) {
+  /// falso, com aviso, se ela não puder ser embutida (por exemplo, fonte
+  /// variável CFF2).
+  bool register(String family, Uint8List bytes, {int faceIndex = 0}) {
     final TrueTypeFont parsed;
     try {
-      parsed = TrueTypeFont(bytes);
+      parsed = TrueTypeFont(bytes, faceIndex: faceIndex);
     } on FormatException catch (e) {
       log.add('fonte "$family" não embutida: ${e.message}');
       return false;
@@ -332,6 +332,7 @@ class PdfParagraphPainter {
 
     _paintBackgrounds(glyphs, offset, canvas);
     _paintShadows(glyphs, lines, offset, canvas, tp.textScaler);
+    _checkWidths(glyphs, tp.textScaler, truncated);
     _paintGlyphs(glyphs, lines, offset, canvas, tp.textScaler);
     _paintDecorations(glyphs, lines, offset, canvas, tp.textScaler);
     if (truncated && p.overflow == TextOverflow.ellipsis && glyphs.isNotEmpty) {
@@ -375,6 +376,38 @@ class PdfParagraphPainter {
   static double _fakeBoldWidth(double size) {
     final t = ((size - 9) / 27).clamp(0.0, 1.0);
     return size * (1 / 24 + (1 / 32 - 1 / 24) * t);
+  }
+
+  final Set<PdfEmbeddedFont> _mismatchWarned = {};
+
+  /// Avisa quando a largura dos glifos na fonte embutida não bate com a que
+  /// o Flutter mediu: sinal de que o Flutter mediu com outra fonte (a do PDF
+  /// não está carregada no Flutter), e o texto vai sair encavalado ou
+  /// espaçado demais. Espaços (que a justificação estica) e o último
+  /// caractere de um texto cortado (cuja caixa inclui as reticências) ficam
+  /// de fora.
+  void _checkWidths(List<_Glyph> glyphs, TextScaler scaler, bool truncated) {
+    final checked = <PdfEmbeddedFont, int>{};
+    final wrong = <PdfEmbeddedFont, int>{};
+    for (var i = 0; i < glyphs.length; i++) {
+      final g = glyphs[i];
+      if (g.codePoint <= 0x20 || g.codePoint == 0xA0 || g.codePoint == 0x3000) continue;
+      if (truncated && i == glyphs.length - 1) continue;
+      final font = g.choice.font;
+      final style = g.run.style;
+      final advance = font.advance1000(font.font.glyphFor(g.codePoint)) * _fontSize(style, scaler) / 1000;
+      final measured = g.box.right - g.box.left - (style.letterSpacing ?? 0);
+      checked[font] = (checked[font] ?? 0) + 1;
+      if ((measured - advance).abs() > math.max(0.5, advance * 0.25)) wrong[font] = (wrong[font] ?? 0) + 1;
+    }
+    for (final MapEntry(key: font, value: n) in wrong.entries) {
+      if (n * 3 >= checked[font]! && _mismatchWarned.add(font)) {
+        log.add(
+          'fonte "${font.font.postScriptName}" com larguras diferentes das medidas pelo Flutter: '
+          'carregue no Flutter a mesma fonte registrada no PDF',
+        );
+      }
+    }
   }
 
   /// Trechos contínuos da mesma linha, fonte e estilo, desenhados juntos.
