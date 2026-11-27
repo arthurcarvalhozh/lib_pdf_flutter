@@ -12,7 +12,6 @@ import 'current_method.dart';
 /// (foto do gráfico + package:pdf): uma rodada de aquecimento e a mediana de
 /// [runs] gerações de cada. Escreve linhas com [out]; a última é `FIM`.
 Future<void> runBenchmark({
-  required List<PdfFont> fonts,
   required SampleData data,
   required RenderRepaintBoundary chartBoundary,
   required Size screen,
@@ -27,7 +26,6 @@ Future<void> runBenchmark({
 
   final current = await CurrentMethod.load();
   Future<PdfBuildResult> lib() => PdfDocument(
-    fonts: fonts,
     textStyle: const TextStyle(fontFamily: 'Montserrat', fontSize: 9, color: Colors.black),
     pages: [MultiPage(children: SampleReport(data).children)],
   ).buildWithReport();

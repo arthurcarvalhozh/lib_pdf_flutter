@@ -5,22 +5,15 @@
 //
 // Os arquivos ficam em build/visual/. Para conferir:
 //   flutter test test/canvas_visual_test.dart && python3 tool/visual_diff.py
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lib_pdf/lib_pdf.dart';
 
-import 'support/pdf_validator.dart';
-import 'support/shadows.dart';
 import 'support/test_fonts.dart';
-
-/// Pixels por ponto da imagem de referência (o script renderiza o PDF em
-/// 72 × [_ratio] dpi).
-const _ratio = 2.0;
+import 'support/visual.dart';
 
 void main() {
   late List<PdfFont> fonts;
@@ -41,61 +34,9 @@ void main() {
 
   for (final MapEntry(key: name, value: (size, build)) in cases.entries) {
     testWidgets('caso visual: $name', (tester) async {
-      await withShadows(() async {
-        final png = await _reference(tester, size, build());
-        final result = (await tester.runAsync(
-          () => PdfDocument(
-            fonts: fonts,
-            creationDate: DateTime.utc(2026),
-            pages: [
-              MultiPage(
-                format: PdfPageFormat(size.width, size.height),
-                margin: EdgeInsets.zero,
-                children: [SizedBox.fromSize(size: size, child: build())],
-              ),
-            ],
-          ).buildWithReport(),
-        ))!;
-        expect(result.pageCount, 1);
-        expect(validatePdf(result.bytes), isEmpty);
-        Directory('build/visual').createSync(recursive: true);
-        File('build/visual/$name.png').writeAsBytesSync(png);
-        File('build/visual/$name.pdf').writeAsBytesSync(result.bytes);
-        File('build/visual/$name.txt')
-            .writeAsStringSync([for (final e in result.warnings.entries) '${e.value}x ${e.key}'].join('\n'));
-      });
+      await runVisualCase(tester, name: name, size: size, build: build, fonts: fonts);
     });
   }
-}
-
-/// A pintura do Flutter, num `RepaintBoundary` do tamanho da página.
-Future<List<int>> _reference(WidgetTester tester, Size size, Widget child) async {
-  final key = GlobalKey();
-  await tester.pumpWidget(
-    MediaQuery(
-      data: MediaQueryData(size: size),
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: DefaultTextStyle(
-          style: const TextStyle(fontFamily: 'Montserrat', fontSize: 10, color: Color(0xFF000000)),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: RepaintBoundary(
-              key: key,
-              child: SizedBox.fromSize(size: size, child: child),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-  final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  return (await tester.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: _ratio);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    return data!.buffer.asUint8List();
-  }))!;
 }
 
 // ------------------------------------------------------------------ casos

@@ -75,7 +75,7 @@ class PdfPaintingContext extends PaintingContext {
       return;
     }
     if (child is RenderParagraph) {
-      _paragraphs.paint(child, offset, _canvas);
+      _paragraphs.paint(child, offset, _canvas, this);
       return;
     }
     final previousBounds = _currentBounds;

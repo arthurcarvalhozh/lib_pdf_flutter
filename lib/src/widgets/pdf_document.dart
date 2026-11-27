@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../canvas/pdf_canvas.dart';
@@ -33,7 +34,7 @@ import 'multi_page.dart';
 /// desenho deles vai para o PDF em vetor: texto real, linhas e curvas.
 class PdfDocument {
   PdfDocument({
-    required this.fonts,
+    this.fonts = const [],
     required this.pages,
     this.title,
     this.author,
@@ -42,10 +43,23 @@ class PdfDocument {
     this.creator,
     this.creationDate,
     this.textStyle,
-  }) : assert(fonts.isNotEmpty, 'Registre pelo menos uma fonte.');
+    this.bundle,
+  }) : assert(
+         fonts.isNotEmpty || textStyle?.fontFamily != null,
+         'Diga a família padrão em textStyle ou registre uma fonte em fonts.',
+       );
 
-  /// Fontes que o PDF pode usar. A primeira é a padrão.
+  /// Fontes além das declaradas no `pubspec.yaml` do app, que a lib carrega
+  /// sozinha pelo nome da família. Sem [textStyle], a primeira é a padrão.
+  ///
+  /// Também servem de reserva: um caractere que a família pedida não tem
+  /// (chinês num texto em Montserrat, por exemplo) sai na primeira fonte
+  /// registrada que o tenha, como o Flutter faz com as fontes do sistema.
   final List<PdfFont> fonts;
+
+  /// De onde ler o `FontManifest.json` e as fontes declaradas no app. Sem
+  /// ele, o `rootBundle`.
+  final AssetBundle? bundle;
 
   final List<MultiPage> pages;
 
@@ -62,7 +76,7 @@ class PdfDocument {
   final DateTime? creationDate;
 
   /// Estilo de texto padrão, como um `DefaultTextStyle` em volta de tudo.
-  /// Sem ele: a primeira fonte registrada, tamanho 10, preto.
+  /// Sem ele: a família da primeira fonte de [fonts], tamanho 10, preto.
   final TextStyle? textStyle;
 
   /// Gera o PDF e devolve os bytes.
@@ -82,10 +96,13 @@ class PdfDocument {
     final resources = PdfResources();
     final registry = PdfFontRegistry(resources, log);
     for (final f in fonts) {
-      registry.register(f.family, f.bytes, weight: f.weight.value);
+      registry.register(f.family, f.bytes);
     }
     final paragraphs = PdfParagraphPainter(registry, log);
-    final style = textStyle ?? TextStyle(fontFamily: fonts.first.family, fontSize: 10, color: const Color(0xFF000000));
+    final style = textStyle?.fontFamily != null
+        ? textStyle!
+        : TextStyle(fontFamily: fonts.first.family, fontSize: 10, color: const Color(0xFF000000)).merge(textStyle);
+    registry.defaultFamily = style.fontFamily;
 
     final pageOps = <(MultiPage, String)>[];
     var layoutTime = Duration.zero;
@@ -110,6 +127,11 @@ class PdfDocument {
         mediaSize: spec.format.size,
       );
       final root = tree.root;
+      // Famílias usadas no texto e ainda não registradas: do pubspec do app.
+      await registry.loadFromManifest({
+        style.fontFamily!,
+        ...PdfParagraphPainter.familiesIn(root),
+      }, bundle ?? rootBundle);
       final contentHeight = root.size.height;
       final starts = computePageStarts(root, contentHeight, spec.contentHeight);
       layoutTime += sw.elapsed;
@@ -146,7 +168,10 @@ class PdfDocument {
     final catalog = w.reserve();
     final pagesRef = w.reserve();
     final resourcesRef = w.reserve();
-    final fontRefs = <String, Object>{for (final e in resources.fonts.entries) e.key: e.value.write(w)};
+    final fontRefs = <String, Object>{
+      for (final e in resources.fonts.entries)
+        if (e.value.isUsed) e.key: e.value.write(w),
+    };
     final xobjects = <String, Object>{};
     for (final pending in resources.images) {
       xobjects[pending.name] = await writeImage(w, pending.image, interpolate: pending.interpolate);
@@ -165,7 +190,7 @@ class PdfDocument {
       }, latin1.encode(form.ops));
     }
     w.set(resourcesRef, <String, Object>{
-      'Font': fontRefs,
+      if (fontRefs.isNotEmpty) 'Font': fontRefs,
       if (resources.graphicsStates.isNotEmpty) 'ExtGState': resources.graphicsStates,
       if (resources.shadings.isNotEmpty) 'Shading': resources.shadings,
       if (xobjects.isNotEmpty) 'XObject': xobjects,

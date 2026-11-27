@@ -20,6 +20,17 @@ jobs:
           channel: stable
           cache: true
 
+      # Leitores e validador independentes da lib. Vêm antes dos testes: o
+      # text_visual_test.dart usa o pdftotext para conferir que o texto do
+      # PDF pode ser copiado.
+      - name: Leitores e validador de PDF
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qpdf poppler-utils ghostscript python3-pil
+          qpdf --version | head -1
+          pdftoppm -v 2>&1 | head -1
+          gs --version
+
       - name: Pacote
         run: |
           flutter pub get
@@ -35,16 +46,7 @@ jobs:
           flutter analyze
           flutter test
 
-      # Validador independente da lib: todo PDF gerado pelos testes tem de
-      # passar no qpdf sem erro nem aviso.
-      - name: Leitores e validador de PDF
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq qpdf poppler-utils ghostscript python3-pil
-          qpdf --version | head -1
-          pdftoppm -v 2>&1 | head -1
-          gs --version
-
+      # Todo PDF gerado pelos testes tem de passar no qpdf sem erro nem aviso.
       - name: Validação dos PDFs (qpdf --check)
         run: |
           status=0
@@ -56,8 +58,9 @@ jobs:
           done
           exit $status
 
-      # Cada caso de test/canvas_visual_test.dart rasterizado pelo Poppler e
-      # pelo Ghostscript tem de bater com a pintura do Flutter.
+      # Cada caso de test/canvas_visual_test.dart e test/text_visual_test.dart
+      # rasterizado pelo Poppler e pelo Ghostscript tem de bater com a pintura
+      # do Flutter.
       - name: Comparação visual com a pintura do Flutter
         run: python3 tool/visual_diff.py build/visual
 

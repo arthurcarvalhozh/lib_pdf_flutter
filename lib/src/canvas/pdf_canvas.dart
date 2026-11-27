@@ -942,8 +942,17 @@ class PdfCanvas implements Canvas {
     required double baseline,
     required List<int> glyphs,
     required List<double> xs,
+    double skew = 0,
+    double strokeWidth = 0,
   }) {
     if (glyphs.isEmpty) return;
+    final extent = Rect.fromLTRB(
+      xs.first - fontSize,
+      baseline - fontSize * 2,
+      xs.last + fontSize * 2,
+      baseline + fontSize,
+    );
+    if (!isVisible(extent)) return;
     _graphicsState(color.a, 'Normal');
     final tj = StringBuffer('[<');
     for (var i = 0; i < glyphs.length; i++) {
@@ -955,9 +964,14 @@ class PdfCanvas implements Canvas {
       tj.write(glyphs[i].toRadixString(16).padLeft(4, '0'));
     }
     tj.write('>]');
+    // Negrito sintético: preenche e contorna (modo 2), como o Skia engrossa
+    // o glifo. Itálico sintético: inclina 1/4, como o Skia.
+    // O modo de texto e o traço ficam no estado gráfico: q/Q os isola.
+    final bold = strokeWidth > 0;
     _ops.write(
-      'BT /${font.resourceName} ${_n(fontSize)} Tf ${_rgb(color)} rg '
-      '1 0 0 -1 ${_n(xs.first)} ${_n(baseline)} Tm $tj TJ ET\n',
+      '${bold ? 'q ${_n(strokeWidth)} w 0 j ${_rgb(color)} RG ' : ''}'
+      'BT /${font.resourceName} ${_n(fontSize)} Tf ${_rgb(color)} rg ${bold ? '2 Tr ' : ''}'
+      '1 0 ${_n(skew)} -1 ${_n(xs.first)} ${_n(baseline)} Tm $tj TJ ET${bold ? ' Q' : ''}\n',
     );
   }
 

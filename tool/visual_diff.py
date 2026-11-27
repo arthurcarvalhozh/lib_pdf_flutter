@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Compara os PDFs da lib com a pintura do Flutter (etapa 4).
 
-O teste `test/canvas_visual_test.dart` grava, para cada caso, `<caso>.png`
-(a pintura do Flutter, 2 pixels por ponto) e `<caso>.pdf` (a mesma pintura
-pela lib) em build/visual/. Este script rasteriza cada PDF com os leitores
-disponíveis (Poppler e Ghostscript), na mesma resolução, e conta os pixels
-que diferem.
+Os testes `test/canvas_visual_test.dart` e `test/text_visual_test.dart`
+gravam, para cada caso, `<caso>.png` (a pintura do Flutter, 4 pixels por
+ponto) e `<caso>.pdf` (a mesma pintura pela lib) em build/visual/. Este
+script rasteriza cada PDF com os leitores disponíveis (Poppler e
+Ghostscript), também a 4 pixels por ponto, reduz as duas imagens para 2
+pixels por ponto e conta os pixels que diferem.
+
+A redução tira o ruído de grade de cada rasterizador: o Skia arredonda a
+linha de base do texto para o pixel e posiciona os glifos em quartos de
+pixel, o que muda o cinza das hastes finas sem nada estar fora do lugar.
 
 Um pixel só conta como diferente se nenhum vizinho a até 1 pixel dele, na
 imagem do leitor, chega perto da cor do Flutter: isso perdoa a suavização das
@@ -25,7 +30,9 @@ import tempfile
 
 from PIL import Image, ImageChops, ImageFilter
 
-DPI = 144  # 2 pixels por ponto, como o PNG de referência
+SUPER = 4  # pixels por ponto do PNG de referência e da renderização
+COMPARE = 2  # pixels por ponto da comparação
+DPI = 72 * SUPER
 TOLERANCE = 48  # diferença máxima por canal, de 0 a 255
 
 
@@ -45,10 +52,15 @@ def render_ghostscript(pdf, out_png):
 RENDERERS = {'poppler': ('pdftoppm', render_poppler), 'ghostscript': ('gs', render_ghostscript)}
 
 
+def reduce(image):
+    w, h = image.width * COMPARE // SUPER, image.height * COMPARE // SUPER
+    return image.resize((w, h), Image.BOX)
+
+
 def load_reference(path):
     ref = Image.open(path).convert('RGBA')
     white = Image.new('RGBA', ref.size, (255, 255, 255, 255))
-    return Image.alpha_composite(white, ref).convert('RGB')
+    return reduce(Image.alpha_composite(white, ref).convert('RGB'))
 
 
 def compare(ref, out):
@@ -91,9 +103,9 @@ def main():
             for name, render in renderers.items():
                 out_png = os.path.join(tmp, f'{case}_{name}.png')
                 render(os.path.join(args.folder, case + '.pdf'), out_png)
-                pct, marked = compare(ref, Image.open(out_png).convert('RGB'))
+                pct, marked = compare(ref, reduce(Image.open(out_png).convert('RGB')))
                 marked.save(os.path.join(args.folder, f'diff_{case}_{name}.png'))
-                shutil.copy(out_png, os.path.join(args.folder, f'render_{case}_{name}.png'))
+                reduce(Image.open(out_png).convert('RGB')).save(os.path.join(args.folder, f'render_{case}_{name}.png'))
                 flag = ' ' if pct <= args.limite else '!'
                 failed |= pct > args.limite
                 cells.append(f'{pct:11.3f}{flag}')

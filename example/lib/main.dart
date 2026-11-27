@@ -52,19 +52,9 @@ class _ExamplePageState extends State<ExamplePage> {
     if (mounted) setState(() => _lines.add(line));
   }
 
-  Future<List<PdfFont>> _fonts() async => [
-    for (final (file, weight) in [
-      ('Regular', FontWeight.w400),
-      ('SemiBold', FontWeight.w600),
-      ('Bold', FontWeight.w700),
-    ])
-      await PdfFont.asset('assets/fonts/Montserrat-$file.ttf', family: 'Montserrat', weight: weight),
-  ];
-
   Future<void> _generate() async {
     setState(() => _busy = true);
     final result = await PdfDocument(
-      fonts: await _fonts(),
       title: 'Relatório de exemplo',
       textStyle: const TextStyle(fontFamily: 'Montserrat', fontSize: 9, color: Colors.black),
       pages: [MultiPage(children: SampleReport(_data).children)],
@@ -87,7 +77,7 @@ class _ExamplePageState extends State<ExamplePage> {
     setState(() => _busy = true);
     final boundary = _chartKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final screen = MediaQuery.sizeOf(context);
-    await runBenchmark(fonts: await _fonts(), data: _data, chartBoundary: boundary, screen: screen, out: _out);
+    await runBenchmark(data: _data, chartBoundary: boundary, screen: screen, out: _out);
     if (mounted) setState(() => _busy = false);
   }
 

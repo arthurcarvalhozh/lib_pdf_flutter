@@ -7,16 +7,8 @@ import 'package:lib_pdf/lib_pdf.dart';
 /// as fontes de app não são carregadas sozinhas) e pronta para a lib.
 Future<List<PdfFont>> loadTestFonts() async {
   final fonts = [
-    for (final (file, weight) in [
-      ('Regular', FontWeight.w400),
-      ('SemiBold', FontWeight.w600),
-      ('Bold', FontWeight.w700),
-    ])
-      PdfFont(
-        family: 'Montserrat',
-        bytes: File('test/fixtures/fonts/Montserrat-$file.ttf').readAsBytesSync(),
-        weight: weight,
-      ),
+    for (final file in ['Regular', 'SemiBold', 'Bold'])
+      PdfFont(family: 'Montserrat', bytes: File('test/fixtures/fonts/Montserrat-$file.ttf').readAsBytesSync()),
   ];
   final loader = FontLoader('Montserrat');
   for (final f in fonts) {
@@ -24,4 +16,17 @@ Future<List<PdfFont>> loadTestFonts() async {
   }
   await loader.load();
   return fonts;
+}
+
+/// Subset da Droid Sans Fallback (Apache 2.0) com os caracteres dos rótulos
+/// de relatório do diagnox e do valvulas em chinês, feito com
+/// `tool/subset_font.dart`. Sem latim: como no app, o latim vem da
+/// Montserrat e o chinês desta fonte.
+Future<PdfFont> loadChineseTestFont() async {
+  final font = PdfFont(
+    family: 'DroidSansFallback',
+    bytes: File('test/fixtures/fonts/DroidSansFallback-subset.ttf').readAsBytesSync(),
+  );
+  await (FontLoader(font.family)..addFont(Future.value(ByteData.sublistView(font.bytes)))).load();
+  return font;
 }

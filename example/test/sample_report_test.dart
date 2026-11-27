@@ -8,21 +8,13 @@ import 'package:lib_pdf_example/report/sample_data.dart';
 import 'package:lib_pdf_example/report/sample_report.dart';
 
 void main() {
-  late List<PdfFont> fonts;
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    fonts = [
-      for (final (file, weight) in [
-        ('Regular', FontWeight.w400),
-        ('SemiBold', FontWeight.w600),
-        ('Bold', FontWeight.w700),
-      ])
-        await PdfFont.asset('assets/fonts/Montserrat-$file.ttf', family: 'Montserrat', weight: weight),
-    ];
-    // No `flutter test` as fontes do pubspec não são carregadas no motor.
+    // No `flutter test` as fontes do pubspec não são carregadas no motor; a
+    // lib, por sua vez, as acha sozinha no FontManifest.json, sem `fonts:`.
     final loader = FontLoader('Montserrat');
-    for (final f in fonts) {
-      loader.addFont(Future.value(ByteData.sublistView(f.bytes)));
+    for (final file in ['Regular', 'SemiBold', 'Bold']) {
+      loader.addFont(rootBundle.load('assets/fonts/Montserrat-$file.ttf'));
     }
     await loader.load();
   });
@@ -30,7 +22,6 @@ void main() {
   testWidgets('o relatório de exemplo sai em vetor, com fl_chart e qr_flutter', (tester) async {
     final result = await tester.runAsync(
       () => PdfDocument(
-        fonts: fonts,
         title: 'Relatório de exemplo',
         textStyle: const TextStyle(fontFamily: 'Montserrat', fontSize: 9, color: Colors.black),
         pages: [MultiPage(children: SampleReport(SampleData()).children)],
