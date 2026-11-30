@@ -200,8 +200,14 @@ class PdfDocument {
     try {
       for (final layout in layouts) {
         for (var i = 0; i < layout.slices.length; i++) {
-          final canvas = PdfCanvas(resources, log, visibleWindow: Offset.zero & layout.section.format.size)
-            ..writeRaw('1 0 0 -1 0 ${PdfWriter.num(layout.section.format.height)} cm\n');
+          final size = layout.section.format.size;
+          final width = PdfWriter.num(size.width), height = PdfWriter.num(size.height);
+          final canvas = PdfCanvas(resources, log, visibleWindow: Offset.zero & size)
+            // O papel branco. Sem ele, o leitor do Android (que o PdfPreview
+            // usa) desenha sobre um fundo transparente, e as cores com
+            // transparência saem desbotadas.
+            ..writeRaw('q 1 g 0 0 $width $height re f Q\n')
+            ..writeRaw('1 0 0 -1 0 $height cm\n');
           errors.guard(() => PagePainter(canvas, paragraphs, log, content.vectorGraphics).paint(layout, i));
           pageOps.add((layout.section, canvas.ops.toString()));
         }

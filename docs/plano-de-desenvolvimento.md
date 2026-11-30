@@ -3,7 +3,7 @@
 > **O que é:** a análise de como o `package:pdf` (com o `package:printing`) é usado hoje nos dois apps e o plano, dividido em etapas, para escrever uma lib de PDF nossa que o substitua
 > **Para que serve:** alinhar a abordagem, a ordem de trabalho e as decisões em aberto antes de escrever código, e acompanhar o andamento etapa por etapa
 > **Quando consultar:** antes de começar cada etapa (seção 7), e sempre que uma pergunta da seção 11 for respondida
-> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2 a 8 concluídas; a 9 está implementada e espera a aprovação do visual (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
+> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2 a 9 concluídas; a 10 está conferida no tablet, fora a troca dentro dos apps (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
 
 ## 1. Contexto
 
@@ -312,8 +312,8 @@ Cada etapa termina com testes e com um PDF de exemplo conferido em quatro leitor
 | 6 | Imagens, SVG e QR | P | concluída em 30/11/2026: SVG e QR em vetor, JPEG sem decodificar, espera do carregamento; os SVGs e logos dos dois apps batem com o Flutter (seção 7.8). CI verde em `d9282da` |
 | 7 | Paginação | P S | concluída em 30/11/2026: quebras em qualquer profundidade, cabeçalho de tabela repetido, cabeçalho e rodapé com número e total; a lista de ARLA de 30 etapas e os 100 parâmetros quebram certo (seção 7.9). CI verde em `8fef0d6` |
 | 8 | Cobertura de widgets | P S | concluída em 30/11/2026, CI verde: 167 linhas na tabela, uma por teste ([widgets-suportados.md](widgets-suportados.md)), nenhuma "não suportado"; tema, textos e idioma da tela dentro do PDF (seção 7.10) |
-| 9 | Gráficos nativos | G | implementada em 30/11/2026; falta a aprovação do visual pelo usuário (amostra em `build/pdfs/amostra_dos_graficos.pdf`, seção 7.11) |
-| 10 | Ligação com o visualizador atual | S | não iniciada |
+| 9 | Gráficos nativos | G | concluída em 30/11/2026, com o visual aprovado pelo usuário no mesmo dia (seção 7.11) |
+| 10 | Ligação com o visualizador atual | S | conferida em 30/11/2026 numa cópia dos visualizadores; a troca nos serviços dos apps fica para as etapas 11 e 12 (seção 7.12) |
 | 11 | Migração do diagnox | P S G | não iniciada |
 | 12 | Migração do valvulas | P S G | não iniciada |
 | 13 | Retirada do `pdf` e guia de uso | S | não iniciada |
@@ -503,7 +503,7 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 
 **Pronto quando:** os gráficos de NOx, O₂, tensão × corrente (diagnox) e de um relatório EBS (valvulas) saem no PDF sem nenhuma imagem e com o visual aprovado pelo usuário.
 
-**Amostra para aprovação:** `test/graph_sample_test.dart` gera `build/pdfs/amostra_dos_graficos.pdf`, com dados inventados: a página do Actuall (2 cartões por linha, faixas de seção), a mesma com as cores do tema, o teste de NOx, o de EBS e um gráfico claro. Zero imagens, zero textos rasterizados, zero avisos.
+**Amostra, aprovada pelo usuário em 30/11/2026:** `test/graph_sample_test.dart` gera `build/pdfs/amostra_dos_graficos.pdf`, com dados inventados: a página do Actuall (2 cartões por linha, faixas de seção), a mesma com as cores do tema, o teste de NOx, o de EBS e um gráfico claro. Zero imagens, zero textos rasterizados, zero avisos.
 
 **Conferido (30/11/2026):**
 
@@ -521,11 +521,26 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 
 **Objetivo:** os bytes da lib entram no visualizador de hoje sem mudar nada do que o operador vê (seção 1).
 
-- [ ] Os serviços de PDF dos dois apps devolvem os bytes da lib no lugar do `pw.Document`, e o `PdfPreview` recebe esses bytes como hoje.
-- [ ] Conferir que o `PdfPreview` (que no Android desenha o PDF com o pdfium) mostra os PDFs da lib iguais aos outros leitores: fontes embutidas, transparência, recortes.
-- [ ] Baixar e compartilhar continuam funcionando, com os mesmos nomes de arquivo.
+- [ ] Os serviços de PDF dos dois apps devolvem os bytes da lib no lugar do `pw.Document`, e o `PdfPreview` recebe esses bytes como hoje. O visualizador não precisa mudar: ele recebe um `File`. Falta a troca nos serviços, que acontece relatório por relatório nas etapas 11 e 12.
+- [x] Conferir que o `PdfPreview` (que no Android desenha o PDF com o pdfium) mostra os PDFs da lib iguais aos outros leitores: fontes embutidas, transparência, recortes.
+- [x] Baixar e compartilhar continuam funcionando, com os mesmos nomes de arquivo (conferido numa cópia dos visualizadores, não nos apps).
 
 **Pronto quando:** visualizador, baixar e compartilhar funcionam com o PDF da lib nos dois apps, sem diferença visível para o operador.
+
+**O que a conferência achou:** o Android desenha a página sobre um fundo transparente, e por isso opacidade e cores com transparência saíam desbotadas (um azul a 40 % virava ciano, a área do gráfico sumia). 14 dos 191 casos visuais saíam errados no tablet, e nenhum leitor do computador mostrava isso (um 15º diferia só porque a referência do teste era pintada sobre fundo transparente). Cada página agora começa por um papel branco opaco. Com isso, os modos de mistura aplicados direto sobre a página se misturam com o branco.
+
+**Conferido (30/11/2026), no tablet SM-X133 com Android 16:**
+
+- `tool/android_check.sh` desenha todos os PDFs dos testes com o `Printing.raster`, o mesmo do `PdfPreview`, a 216 dpi. Casos visuais, contra a pintura do Flutter: 191 de 191 dentro do limite, pior em 0,13 % de pixels e 0,56 % de blocos. Páginas dos testes, contra o Poppler e o Ghostscript: 568 de 568 (563 de 563 na rodada da 5.15.0, anterior ao teste novo).
+- O `printing` 5.13.4 (diagnox) e o 5.15.0 (valvulas) desenham igual: as 754 páginas comuns às duas rodadas são idênticas byte a byte.
+- A comparação das páginas dos testes foi ajustada depois de ver os resultados: sem desfoque, 6 de 563 páginas passavam do limite, por linhas finas cuja tinta cada leitor espalha de um jeito. Para não afrouxar demais, o limite foi apertado e medido com imagens estragadas de propósito em 60 páginas sorteadas: acusa a palavra apagada em 44 de 44, a página desbotada em 54 de 58, a faixa apagada em 53 de 56 e o deslocamento de 2 pontos em 57 de 58. Não vê o de 1 ponto (5 de 58).
+- Os arquivos dos visualizadores dos dois apps, sem nenhuma mudança, rodaram em apps descartáveis com id próprio: o relatório abre no topo, com todas as páginas; baixar duas vezes cria o arquivo e o "(1)"; compartilhar abre a folha do Android com o nome certo; a tela de impressão mostra as páginas. Um PDF baixado do tablet passa no Ghostscript estrito, e o texto é copiável.
+- Um documento de 2 páginas com 8 cartões de gráfico leva de 120 a 156 ms até o arquivo, em release. Não se compara com a linha de base, que é de relatórios reais e em debug.
+- `test/pdf_document_test.dart` trava o papel branco em todos os formatos; 4 mutações nele, todas pegas. 540 testes, AOT com `--obfuscate`, 451 PDFs no Ghostscript estrito e no Poppler, 1.000 documentos aleatórios de paginação: sem falha.
+
+**Limites:** a conferência usou um aparelho e uma versão do Android. Não foi feito: rodar dentro dos apps reais, imprimir no papel, abrir no Acrobat.
+
+**Página em branco no leitor do Google Drive:** às vezes esse leitor (que não é o dos apps) abre o arquivo com metade ou toda a página em branco, sem registrar erro. Nos dois casos em que se esperou mais 12 s, continuou assim. Aconteceu em 4 de 70 aberturas do PDF da lib (2 delas em 5 aberturas com o Drive encerrado à força logo antes, condição que só o PDF da lib passou), em 2 de 66 do mesmo conteúdo reescrito pelo Ghostscript ou pelo Cairo, e em 0 de 33 de uma página mais simples do `package:pdf`. Num sorteio de 100 aberturas, 25 por gerador, foi 0 na lib, 1 no Ghostscript, 1 no Cairo e 0 no `package:pdf`. Não é exclusivo da lib; se depende do conteúdo da página, não se sabe. Não apareceu no `PdfPreview`.
 
 ### 7.13 Etapa 11: migração do diagnox
 

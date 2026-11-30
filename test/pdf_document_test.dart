@@ -100,6 +100,41 @@ void main() {
     expect(pdf.text, contains('/MediaBox [0 0 792 612]'));
   });
 
+  // O PdfRenderer do Android desenha sobre um fundo transparente, e sem o papel
+  // as cores com transparência saem desbotadas no PdfPreview.
+  testWidgets('toda página começa pelo papel branco, opaco e do tamanho dela', (tester) async {
+    final (result, pdf) = await buildDocument(
+      tester,
+      () => PdfDocument(
+        fonts: fonts,
+        pages: [
+          MultiPage(children: [for (var i = 0; i < 120; i++) Text('Linha $i')]),
+          MultiPage(format: PdfPageFormat.a4.landscape, children: const [Text('Paisagem')]),
+          const MultiPage(format: PdfPageFormat.letter, margin: EdgeInsets.all(80), children: [Text('Carta')]),
+          const MultiPage(
+            children: [
+              Opacity(
+                opacity: 0.4,
+                child: ColoredBox(color: Colors.blue, child: Text('x')),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final pages = pdf.pageContents;
+    final sizes = RegExp(r'/MediaBox \[0 0 (\S+) (\S+)\]').allMatches(pdf.text).map((m) => (m[1], m[2])).toList();
+    expect(sizes.toSet(), hasLength(3));
+    expect(pages, hasLength(result.pageCount));
+    expect(sizes, hasLength(result.pageCount));
+    for (var i = 0; i < pages.length; i++) {
+      final (width, height) = sizes[i];
+      // Antes de qualquer transformação, e sem deixar o branco como cor atual.
+      expect(pages[i], startsWith('q 1 g 0 0 $width $height re f Q\n1 0 0 -1 0 $height cm\n'), reason: 'página $i');
+      expect('re f Q'.allMatches(pages[i].split('cm').first), hasLength(1), reason: 'página $i');
+    }
+  });
+
   testWidgets('o que não sai fiel vira aviso, sem quebrar a geração', (tester) async {
     final (result, _) = await buildPdf(tester, fonts, [
       Container(

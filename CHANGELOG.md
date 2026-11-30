@@ -49,6 +49,13 @@
   milhares de pontos com redução na resolução da impressora, sem perder picos.
 - Correção: todo texto saía até 1 pt fora do lugar na vertical, e o
   sublinhado um pouco alto. Sombras de elevação saíam do tamanho errado.
+- Correção: no visualizador dos apps (`PdfPreview` no Android), opacidade e
+  cores com transparência sobre a página saíam desbotadas. Cada página agora
+  começa por um papel branco opaco. Nos outros leitores nada muda, a não ser os
+  modos de mistura aplicados direto sobre a página, que passam a se misturar com
+  o branco.
+- `tool/android_check.sh`: desenha os PDFs dos testes num aparelho Android com o
+  `Printing.raster` e compara com a pintura do Flutter, o Poppler e o Ghostscript.
 - `tool/visual_diff.py` compara também a cor média por blocos: a tolerância por
   pixel deixava passar deslocamentos pequenos e sombras de outro tamanho.
 - `tool/aot_check.sh` e job `aot` no CI: gera um PDF com a lib compilada em AOT.

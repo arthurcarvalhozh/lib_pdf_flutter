@@ -52,6 +52,20 @@ final bytes = await PdfDocument(
 - `LineGraph` e `GraphCard` são o gráfico de linha da lib, o mesmo na tela e no PDF: curvas exatas, números como texto, até dois eixos, legenda, área, tracejado e o último ponto marcado. Séries de milhares de pontos vão inteiras até a resolução da impressora (600 pontos por polegada), sem perder picos. `GraphCardStyle.grayscale` (padrão) tem as cores do relatório impresso em preto e branco; `fromTheme` usa as do app. `LineSeries` informa mínimo, máximo, média e último valor.
 - `buildWithReport()` devolve, além dos bytes, os tempos e os avisos: o que não saiu em vetor ou não saiu fiel ao Flutter, como uma sombra rasterizada. Em modo debug, `build()` escreve esses avisos no console.
 
+### No visualizador dos apps
+
+`build()` devolve os bytes do PDF, que é o que o `PdfPreview` do `printing`, o botão de baixar e o de compartilhar já usam. No serviço de PDF do app só muda quem produz os bytes:
+
+```dart
+Future<File> generatePdf(BuildContext context, Relatorio relatorio) async {
+  final bytes = await PdfDocument(context: context, pages: [...]).build();
+  final dir = await getTemporaryDirectory();
+  return File('${dir.path}/relatorio.pdf').writeAsBytes(bytes);
+}
+```
+
+Num arquivo que ainda importe `package:pdf/pdf.dart`, três nomes se repetem (`PdfDocument`, `PdfFont` e `PdfPageFormat`): dê um prefixo a um dos imports (`import 'package:lib_pdf/lib_pdf.dart' as lp;`). Com `package:pdf/widgets.dart as pw` e com o `printing` não há repetição.
+
 O que ainda falta (a configuração da fonte chinesa nos apps) está nas etapas do plano.
 
 ## Desenvolvimento
@@ -63,6 +77,7 @@ fvm flutter test                    # testes do pacote; PDFs em build/pdfs/ e bu
 python3 tool/visual_diff.py         # compara build/visual/ com a pintura do Flutter (precisa de pdftoppm ou gs e do Pillow)
 cd example && fvm flutter test      # gera example/build/exemplo/relatorio_exemplo.pdf
 tool/aot_check.sh                   # gera um PDF com a lib compilada em AOT, sem abrir janela (Linux)
+tool/android_check.sh               # desenha os PDFs dos testes num aparelho Android, como o PdfPreview, e compara
 benchmark/run_android.sh            # mede num aparelho Android conectado (instala e desinstala o app de exemplo)
 ```
 
@@ -73,6 +88,6 @@ benchmark/run_android.sh            # mede num aparelho Android conectado (insta
 | `lib/` | O pacote. API pública em `lib/lib_pdf.dart` |
 | `example/` | App de exemplo com um relatório no molde do relatório de NOx, também usado para medir |
 | `benchmark/` | Script de medida em aparelho |
-| `tool/` | Comparação visual dos PDFs com a pintura do Flutter (`visual_diff.py`), subset de fontes (`subset_font.dart`) e imagens (`make_image_fixtures.py`) para os testes |
+| `tool/` | Comparação visual dos PDFs com a pintura do Flutter (`visual_diff.py`), no Android (`android_check.sh`), subset de fontes (`subset_font.dart`) e imagens (`make_image_fixtures.py`) para os testes |
 | `docs/` | [Widgets suportados](docs/widgets-suportados.md), [plano](docs/plano-de-desenvolvimento.md), [resultado da prova de conceito](docs/prova-de-conceito.md) e [linha de base](docs/linha-de-base.md) |
 | `poc/` | Prova de conceito da etapa 1, mantida só como referência |

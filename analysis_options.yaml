@@ -8,6 +8,8 @@ analyzer:
     strict-casts: true
     strict-raw-types: true
   exclude:
+    # Compila dentro de um app descartável, com dependências que a lib não tem.
+    - tool/android_check/**
     - build/**
     - poc/**
     - android/**

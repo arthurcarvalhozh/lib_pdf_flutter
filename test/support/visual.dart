@@ -56,7 +56,8 @@ Future<PdfBuildResult> runVisualCase(
 }
 
 /// A pintura do Flutter, num `RepaintBoundary` do tamanho da página, com o
-/// mesmo estilo de texto padrão que o PDF usa (Montserrat 10, preto).
+/// mesmo estilo de texto padrão que o PDF usa (Montserrat 10, preto) e o mesmo
+/// fundo branco: um modo de mistura depende do que está embaixo.
 Future<List<int>> _reference(WidgetTester tester, Size size, Widget child) async {
   final key = GlobalKey();
   await tester.pumpWidget(
@@ -70,7 +71,10 @@ Future<List<int>> _reference(WidgetTester tester, Size size, Widget child) async
             alignment: Alignment.topLeft,
             child: RepaintBoundary(
               key: key,
-              child: SizedBox.fromSize(size: size, child: child),
+              child: ColoredBox(
+                color: const Color(0xFFFFFFFF),
+                child: SizedBox.fromSize(size: size, child: child),
+              ),
             ),
           ),
         ),
@@ -121,11 +125,14 @@ Future<PdfBuildResult> runWidgetCase(
             child: RepaintBoundary(
               key: key,
               // Um `Ink` pinta no `Material`, que tem de estar na imagem.
-              child: Material(
-                type: MaterialType.transparency,
-                child: SizedBox.fromSize(
-                  size: size,
-                  child: Builder(builder: entry.build),
+              child: ColoredBox(
+                color: const Color(0xFFFFFFFF),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: SizedBox.fromSize(
+                    size: size,
+                    child: Builder(builder: entry.build),
+                  ),
                 ),
               ),
             ),
