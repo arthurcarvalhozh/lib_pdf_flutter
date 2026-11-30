@@ -100,7 +100,6 @@ class PdfEnvironment {
     tree = _themes?.wrap(tree) ?? tree;
     // Nada recebe foco: um campo com autofocus abriria o teclado.
     tree = ExcludeFocus(child: tree);
-    tree = PrimaryScrollController.none(child: tree);
     tree = ScrollConfiguration(behavior: PdfScrollBehavior(mediaSize.height), child: tree);
     // As animações não andam: só há um quadro.
     tree = TickerMode(enabled: false, child: tree);

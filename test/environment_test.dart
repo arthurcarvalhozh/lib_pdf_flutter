@@ -40,6 +40,15 @@ class _Scope extends InheritedWidget {
   bool updateShouldNotify(_Scope oldWidget) => value != oldWidget.value;
 }
 
+class _InBuild extends StatelessWidget {
+  const _InBuild(this.make);
+
+  final Widget Function() make;
+
+  @override
+  Widget build(BuildContext context) => make();
+}
+
 void main() {
   late List<PdfFont> fonts;
   setUpAll(() async {
@@ -395,6 +404,86 @@ void main() {
       await buildDocument(tester, () => document(context: context, [const Text('a')]));
     });
 
+    testWidgets('um GlobalKey da tela dentro de um LayoutBuilder também é recusado', (tester) async {
+      final key = GlobalKey();
+      final context = await pumpApp(
+        tester,
+        children: [Builder(builder: (_) => Text('na tela', key: key))],
+      );
+      await tester.runAsync(() async {
+        await expectLater(
+          document(context: context, [LayoutBuilder(builder: (_, _) => Text('no PDF', key: key))]).build(),
+          throwsA(isA<PdfBuildException>().having((e) => e.message, 'mensagem', contains('GlobalKey'))),
+        );
+      });
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('na tela'), findsOneWidget);
+    });
+
+    // A mesma instância em todo quadro: reconstruir os de cima não a refaz.
+    for (final (name, wrap) in <(String, Widget Function(Widget))>[
+      ('com vários filhos', (w) => Column(children: [const Text('outro'), w])),
+      ('com um filho', (w) => Padding(padding: EdgeInsets.zero, child: w)),
+      (
+        'de tabela',
+        (w) => _InBuild(
+          () => Table(
+            children: [
+              TableRow(children: [w]),
+            ],
+          ),
+        ),
+      ),
+      ('de ListTile', (w) => _InBuild(() => ListTile(title: w))),
+    ]) {
+      testWidgets('a tela não perde um widget guardado fora do build, num pai $name', (tester) async {
+        final key = GlobalKey();
+        final context = await pumpApp(tester, children: [wrap(Text('na tela', key: key))]);
+        await tester.runAsync(() async {
+          await expectLater(
+            document(context: context, [Text('no PDF', key: key)]).build(),
+            throwsA(isA<PdfBuildException>()),
+          );
+        });
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.text('na tela'), findsOneWidget);
+        await buildDocument(tester, () => document(context: context, [const Text('a')]));
+      });
+    }
+
+    testWidgets('um GlobalKey da tela que só aparece quando a página encolhe também é recusado', (tester) async {
+      final key = GlobalKey();
+      final context = await pumpApp(
+        tester,
+        children: [Builder(builder: (_) => Text('na tela', key: key))],
+      );
+      Object? error;
+      await tester.runAsync(() async {
+        final document = PdfDocument(
+          context: context,
+          pages: [
+            SinglePage(
+              format: const PdfPageFormat(300, 400),
+              margin: EdgeInsets.zero,
+              footer: (_) => const SizedBox(height: 50),
+              child: LayoutBuilder(builder: (_, c) => c.maxHeight < 380 ? Text('no PDF', key: key) : const Text('a')),
+            ),
+          ],
+        );
+        try {
+          await document.build();
+        } on Object catch (e) {
+          error = e;
+        }
+      });
+      await tester.pump();
+      expect(error, isA<PdfBuildException>().having((e) => e.message, 'mensagem', contains('GlobalKey')));
+      expect(tester.takeException(), isNull);
+      expect(find.text('na tela'), findsOneWidget);
+    });
+
     testWidgets('autofocus no PDF não tira o foco da tela', (tester) async {
       final focus = FocusNode();
       addTearDown(focus.dispose);
@@ -483,6 +572,30 @@ void main() {
       counter.value = 2;
       await tester.pump();
       expect(find.text('tela 2'), findsOneWidget);
+    });
+
+    testWidgets('um widget trocado durante a geração é desmontado na hora', (tester) async {
+      var disposed = 0;
+      int? seen;
+      await buildDocument(
+        tester,
+        () => document([
+          FutureBuilder(
+            future: Future<void>.delayed(const Duration(milliseconds: 5)),
+            builder: (_, first) {
+              if (first.connectionState != ConnectionState.done) return _Disposable(onDispose: () => disposed++);
+              return FutureBuilder(
+                future: Future<void>.delayed(const Duration(milliseconds: 5)),
+                builder: (_, second) {
+                  if (second.connectionState == ConnectionState.done) seen ??= disposed;
+                  return const Text('a');
+                },
+              );
+            },
+          ),
+        ]),
+      );
+      expect(seen, 1);
     });
 
     testWidgets('os widgets do PDF são desmontados no fim', (tester) async {

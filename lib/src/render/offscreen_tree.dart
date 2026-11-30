@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'async_content.dart';
 import 'environment.dart';
 import 'errors.dart';
+import 'refresh_children.dart';
 import 'scroll_expansion.dart';
 
 /// Uma árvore de widgets montada e medida fora da tela.
@@ -37,8 +38,14 @@ class OffscreenTree {
   final PdfErrorCollector _errors;
   final Map<GlobalKey, (Element, Element)> _onScreen;
 
-  /// Um widget da tela veio parar aqui: a tela o pega de volta.
-  bool _tookFromScreen = false;
+  /// Um widget da tela veio parar aqui: a tela o pega de volta. De quem, na
+  /// tela, ele é filho.
+  final List<Element> _toRefresh = [];
+
+  /// As árvores que pegaram um widget da tela e ainda não o devolveram. Até lá,
+  /// nenhuma outra do documento (a de um rodapé) fecha o quadro: o Flutter
+  /// acusaria a falta do widget.
+  static final Set<OffscreenTree> _holding = {};
 
   /// Monta [widget] com largura fixa [width] e altura livre, ou fixa em
   /// [height].
@@ -219,7 +226,6 @@ class OffscreenTree {
 
     _element.visitChildren(visit);
     if (stolen.isEmpty) return;
-    _tookFromScreen = true;
     // Devolve à tela: quem montou o widget lá precisa reconstruir, e pode ser
     // qualquer um dos que estão acima dele.
     for (final key in stolen) {
@@ -230,6 +236,8 @@ class OffscreenTree {
         if (e is ComponentElement) e.markNeedsBuild();
         return true;
       });
+      _toRefresh.add(parent);
+      _holding.add(this);
     }
     throw PdfBuildException(
       'um widget do PDF usa o mesmo GlobalKey de um widget que está na tela (${stolen.first}). '
@@ -319,8 +327,16 @@ class OffscreenTree {
   void _unmount() {
     RenderObjectToWidgetAdapter<RenderBox>(container: root).attachToRenderTree(_buildOwner, _element);
     _buildOwner.buildScope(_element);
-    // O próximo quadro do app pega de volta o que é dele antes de descartar o
-    // resto.
-    if (!_tookFromScreen) _buildOwner.finalizeTree();
+    if (_toRefresh.isNotEmpty) {
+      _holding.remove(this);
+      // A tela pega de volta o que é dela, e o próximo quadro descarta o resto.
+      _buildOwner.buildScope(WidgetsBinding.instance.rootElement!, () {
+        for (final parent in _toRefresh) {
+          if (parent.mounted) refreshChildren(parent);
+        }
+      });
+    } else if (_holding.isEmpty) {
+      _buildOwner.finalizeTree();
+    }
   }
 }

@@ -158,6 +158,29 @@ void main() {
     expect(whole.warnings, isEmpty);
   });
 
+  testWidgets('lista horizontal sem altura é um erro, como na tela', (tester) async {
+    final list = ListView(
+      scrollDirection: Axis.horizontal,
+      children: [for (var i = 0; i < 20; i++) const SizedBox(width: 50, child: Text('c'))],
+    );
+    Object? error;
+    await tester.runAsync(() async {
+      final document = PdfDocument(
+        fonts: fonts,
+        pages: [
+          MultiPage(children: [list]),
+        ],
+      );
+      try {
+        await document.build();
+      } on Object catch (e) {
+        error = e;
+      }
+    });
+    expect(error, isA<PdfBuildException>().having((e) => e.message, 'mensagem', contains('Horizontal viewport')));
+    tester.takeException(); // O Flutter também avisa o app.
+  });
+
   testWidgets('lista sem fim fica com a altura de uma página, e há um aviso', (tester) async {
     final (result, _) = await build(tester, [ListView.builder(itemBuilder: (_, i) => _item(i)), const Text('depois')]);
     expect(result.pageCount, lessThan(4));
