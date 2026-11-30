@@ -3,7 +3,7 @@
 > **O que é:** a análise de como o `package:pdf` (com o `package:printing`) é usado hoje nos dois apps e o plano, dividido em etapas, para escrever uma lib de PDF nossa que o substitua
 > **Para que serve:** alinhar a abordagem, a ordem de trabalho e as decisões em aberto antes de escrever código, e acompanhar o andamento etapa por etapa
 > **Quando consultar:** antes de começar cada etapa (seção 7), e sempre que uma pergunta da seção 11 for respondida
-> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2 a 9 concluídas; a 10 está conferida no tablet, fora a troca dentro dos apps; a 11 começou pelo NOx, em teste (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
+> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2 a 9 concluídas; a 10 está conferida no tablet, fora a troca dentro dos apps; a 11 começou pelo NOx e a 12 pelo EBS, os dois em teste (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
 
 ## 1. Contexto
 
@@ -314,8 +314,8 @@ Cada etapa termina com testes e com um PDF de exemplo conferido em quatro leitor
 | 8 | Cobertura de widgets | P S | concluída em 30/11/2026, CI verde: 167 linhas na tabela, uma por teste ([widgets-suportados.md](widgets-suportados.md)), nenhuma "não suportado"; tema, textos e idioma da tela dentro do PDF (seção 7.10) |
 | 9 | Gráficos nativos | G | concluída em 30/11/2026, com o visual aprovado pelo usuário no mesmo dia (seção 7.11) |
 | 10 | Ligação com o visualizador atual | S | conferida em 30/11/2026 numa cópia dos visualizadores; a troca nos serviços dos apps fica para as etapas 11 e 12 (seção 7.12) |
-| 11 | Migração do diagnox | P S G | em andamento: NOx em teste numa branch do diagnox, sem commit, esperando a avaliação do usuário (seção 7.13) |
-| 12 | Migração do valvulas | P S G | não iniciada |
+| 11 | Migração do diagnox | P S G | em andamento: NOx testado no app pelo usuário em 30/11/2026 ("ficou bom"); as alterações de teste foram descartadas por ele, e nada foi commitado no diagnox (seção 7.13) |
+| 12 | Migração do valvulas | P S G | em andamento: EBS em teste numa branch do valvulas, sem commit, esperando a avaliação do usuário (seção 7.14) |
 | 13 | Retirada do `pdf` e guia de uso | S | não iniciada |
 
 ### 7.2 Etapa 0: linha de base
@@ -546,7 +546,7 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 
 **Objetivo:** os quatro relatórios do diagnox na lib nova, sem captura de tela.
 
-- [ ] NOx (o menor): escrito e conferido no computador; falta a avaliação do usuário e rodar no tablet.
+- [ ] NOx (o menor): escrito, conferido no computador e visto no app pelo usuário ("ficou bom"). O teste foi descartado por ele; falta a migração para valer.
 - [ ] Eficiência do catalisador.
 - [ ] Bomba de ARLA.
 - [ ] Testes especiais.
@@ -569,11 +569,23 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 
 **Objetivo:** o relatório genérico na lib nova, sem captura nem fatiamento.
 
-- [ ] Relatório genérico (EBS e ECA).
+- [ ] EBS: escrito e conferido no computador; falta a avaliação do usuário e rodar no tablet.
+- [ ] ECA: continua no serviço de hoje.
 - [ ] Remover a captura por card, o fatiamento, o `package:image` do fluxo e o fallback `pw.Chart`.
 - [ ] Comparar tempo, tamanho e linhas de código com a linha de base.
 
 **Pronto quando:** o relatório sai pela lib nova, aprovado lado a lado com o PDF de referência.
+
+**EBS em teste (30/11/2026):**
+
+- O EBS ganhou um gerador próprio (701 linhas, com os gráficos), e o ECA continua no genérico, que serve aos dois hoje. O visualizador escolhe pelo mesmo critério que dá o título do relatório, e a página só fotografa os cartões quando o gerador pede.
+- Escala, curva e textos dos gráficos são os da tela: reusa as funções dos cartões (`relatorio_graph_utils.dart`). As cores são as da foto (`GraphCardStyle.grayscale`).
+- Mesmos dados inventados (4 gráficos de 110 amostras): de 376,7 KB (fotos como em debug) ou 199,4 KB (como em release) para 68,9 KB. Só o logo é imagem, e em 432 ppp em vez de 1.218.
+- Sem os limites de hoje (24 testes, 40 parâmetros, 240 e 700 caracteres, 36 gráficos).
+- 42 casos gerados nas duas versões: fora o chinês, que não dá para comparar, e o aviso do limite de testes, nenhuma palavra falta. Dois casos que hoje dão erro agora geram: 70 parâmetros num teste e 60 informações do sistema.
+- Defeito do relatório de hoje: a altura da linha é estimada e limitada, e o texto que não cabe é cortado sem aviso. De 650 caracteres em Observações, saem 461.
+- Os 1.392 testes do valvulas passam, a análise está limpa, e o app compila em AOT com `--obfuscate`.
+- Não medido: o tempo no tablet (a linha de base é 7,1 s, dos quais 4,3 s das fotos, que deixam de existir).
 
 ### 7.15 Etapa 13: retirada do `pdf` e guia de uso
 
