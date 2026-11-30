@@ -315,7 +315,7 @@ Cada etapa termina com testes e com um PDF de exemplo conferido em quatro leitor
 | 9 | Gráficos nativos | G | concluída em 30/11/2026, com o visual aprovado pelo usuário no mesmo dia (seção 7.11) |
 | 10 | Ligação com o visualizador atual | S | conferida em 30/11/2026 numa cópia dos visualizadores; a troca nos serviços dos apps fica para as etapas 11 e 12 (seção 7.12) |
 | 11 | Migração do diagnox | P S G | em andamento: NOx testado no app pelo usuário em 30/11/2026 ("ficou bom"); as alterações de teste foram descartadas por ele, e nada foi commitado no diagnox (seção 7.13) |
-| 12 | Migração do valvulas | P S G | em andamento: EBS em teste numa branch do valvulas, sem commit, esperando a avaliação do usuário (seção 7.14) |
+| 12 | Migração do valvulas | P S G | em andamento: EBS testado pelo usuário no tablet em 30/11/2026, numa branch do valvulas já apagada, sem commit; falta a migração para valer (seção 7.14) |
 | 13 | Retirada do `pdf` e guia de uso | S | não iniciada |
 
 ### 7.2 Etapa 0: linha de base
@@ -569,7 +569,7 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 
 **Objetivo:** o relatório genérico na lib nova, sem captura nem fatiamento.
 
-- [ ] EBS: escrito e conferido no computador; falta a avaliação do usuário e rodar no tablet.
+- [ ] EBS: escrito, conferido no computador e instalado no tablet para o usuário testar. A branch de teste foi apagada a pedido dele; falta a migração para valer.
 - [ ] ECA: continua no serviço de hoje.
 - [ ] Remover a captura por card, o fatiamento, o `package:image` do fluxo e o fallback `pw.Chart`.
 - [ ] Comparar tempo, tamanho e linhas de código com a linha de base.
@@ -579,7 +579,7 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 **EBS em teste (30/11/2026):**
 
 - O EBS ganhou um gerador próprio (701 linhas, com os gráficos), e o ECA continua no genérico, que serve aos dois hoje. O visualizador escolhe pelo mesmo critério que dá o título do relatório, e a página só fotografa os cartões quando o gerador pede.
-- Escala, curva e textos dos gráficos são os da tela: reusa as funções dos cartões (`relatorio_graph_utils.dart`). As cores são as da foto (`GraphCardStyle.grayscale`).
+- Escala, curva e textos dos gráficos são os da tela: reusa as funções dos cartões (`relatorio_graph_utils.dart`). No teste, as cores foram as da foto (`GraphCardStyle.grayscale`); na migração, são as da tela (pergunta 3).
 - Mesmos dados inventados (4 gráficos de 110 amostras): de 376,7 KB (fotos como em debug) ou 199,4 KB (como em release) para 68,9 KB. Só o logo é imagem, e em 432 ppp em vez de 1.218.
 - Sem os limites de hoje (24 testes, 40 parâmetros, 240 e 700 caracteres, 36 gráficos).
 - 42 casos gerados nas duas versões: fora o chinês, que não dá para comparar, e o aviso do limite de testes, nenhuma palavra falta. Dois casos que hoje dão erro agora geram: 70 parâmetros num teste e 60 informações do sistema.
@@ -638,7 +638,7 @@ lib_pdf/
 
 1. ~~**Abordagem:** você confirma a abordagem B (seção 4.2), com a etapa 1 decidindo se ela se sustenta?~~ **Respondida em 27/11/2026:** sim, abordagem B.
 2. ~~**Dependências:** a lib pode depender de outros pacotes (por exemplo `share_plus` e `path_provider` para compartilhar), ou deve depender só do Flutter?~~ **Respondida em 30/11/2026:** ao máximo só o Flutter; o `flutter_svg` pode entrar se não houver outro jeito. Não foi preciso: ele e o `qr_flutter` são só `dev_dependencies`, para os testes.
-3. **Gráficos:** além de linha, quais tipos são necessários (barra, pizza, gauge)? O visual no papel deve ser igual ao da tela (card colorido, linha branca) ou próprio para papel (fundo branco)? **Respondida em 30/11/2026:** só gráficos de linha, com as cores da foto do relatório do Actuall impresso (cartão cinza escuro, aba quase preta, linha branca, faixa do título cinza-claro). Na impressora preto e branco do usuário, as cores do tema do app (roxo e azul-escuro) saem nesses mesmos cinzas; o padrão do cartão é o cinza, e `GraphCardStyle.fromTheme` usa as cores do app.
+3. **Gráficos:** além de linha, quais tipos são necessários (barra, pizza, gauge)? O visual no papel deve ser igual ao da tela (card colorido, linha branca) ou próprio para papel (fundo branco)? **Respondida em 30/11/2026:** só gráficos de linha, com as cores da foto do relatório do Actuall impresso (cartão cinza escuro, aba quase preta, linha branca, faixa do título cinza-claro). Na impressora preto e branco do usuário, as cores do tema do app (roxo e azul-escuro) saem nesses mesmos cinzas; o padrão do cartão é o cinza, e `GraphCardStyle.fromTheme` usa as cores do app. **Revista em 30/11/2026, depois dos testes nos apps:** as cores acompanham as da tela, azul no diagnox e roxo no valvulas. Cada gerador diz as suas, e a lib não muda: no diagnox, `GraphCardStyle(body: Color(0xFF2290FF), tab: Color(0xFF2563EB), divider: Color(0xFFD9D9D9))`, as do SVG do cartão; no valvulas, `GraphCardStyle(body: AppColors.primary, tab: AppColors.secondary, divider: AppColors.surface)`. Conferido no valvulas: o corpo e a aba saem no PDF com os mesmos valores do cartão da tela.
 4. ~~**Preview, salvar e compartilhar:** ficam na lib ou em cada app?~~ **Respondida em 27/11/2026:** o visualizador fica como está hoje, em cada app (`PdfPreview` do `printing`); a lib não tem preview próprio.
 5. ~~**Fontes:** quais famílias os PDFs vão usar? De onde vem a fonte para chinês?~~ **Respondida em 27/11/2026:** opção (b) abaixo, uma fonte chinesa TrueType dentro de cada app, declarada no `pubspec.yaml` e usada como `fontFamilyFallback` no tema, para a tela e o PDF usarem a mesma fonte. A escolha da fonte (Noto Sans SC estática ou Droid Sans Fallback) e a configuração nos apps entram na migração (etapas 11 e 12).
    *Contexto da decisão.* As famílias são as do `pubspec.yaml` de cada app (Montserrat nos dois, mais a DigitalFont no diagnox), carregadas pela lib sozinhas. Faltava decidir a fonte do chinês. Hoje o app não tem fonte chinesa: na tela, o Android usa a dele (no tablet, a `SECCJK` da Samsung). O PDF precisa da mesma fonte que o Flutter usou para medir. Duas saídas:
