@@ -57,7 +57,7 @@ class _ExamplePageState extends State<ExamplePage> {
     final result = await PdfDocument(
       title: 'Relatório de exemplo',
       textStyle: const TextStyle(fontFamily: 'Montserrat', fontSize: 9, color: Colors.black),
-      pages: [MultiPage(children: SampleReport(_data).children)],
+      pages: [SampleReport(_data).page],
     ).buildWithReport();
     final file = File('${Directory.systemTemp.path}/relatorio_exemplo.pdf');
     await file.writeAsBytes(result.bytes);

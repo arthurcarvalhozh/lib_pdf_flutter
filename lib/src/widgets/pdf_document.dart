@@ -8,10 +8,10 @@ import '../canvas/pdf_canvas.dart';
 import '../document/pdf_build_result.dart';
 import '../document/pdf_writer.dart';
 import '../image/image_writer.dart';
-import '../pagination/page_breaks.dart';
+import '../pagination/section_layout.dart';
 import '../render/async_content.dart';
 import '../render/offscreen_tree.dart';
-import '../render/pdf_painting_context.dart';
+import '../render/page_painter.dart';
 import '../text/pdf_font.dart';
 import '../text/pdf_text.dart';
 import 'multi_page.dart';
@@ -63,7 +63,8 @@ class PdfDocument {
   /// ele, o `rootBundle`.
   final AssetBundle? bundle;
 
-  final List<MultiPage> pages;
+  /// As partes do documento, na ordem: [MultiPage] ou [SinglePage].
+  final List<PdfSection> pages;
 
   /// Metadados do arquivo, que os leitores mostram nas propriedades.
   final String? title;
@@ -119,63 +120,50 @@ class PdfDocument {
         : TextStyle(fontFamily: fonts.first.family, fontSize: 10, color: const Color(0xFF000000)).merge(textStyle);
     registry.defaultFamily = style.fontFamily;
 
-    final pageOps = <(MultiPage, String)>[];
-    var layoutTime = Duration.zero;
-    var paintTime = Duration.zero;
-    final sw = Stopwatch();
+    final pageOps = <(PdfSection, String)>[];
+    final sw = Stopwatch()..start();
 
-    for (final spec in pages) {
-      // 1. Monta e mede a árvore fora da tela.
-      sw
-        ..reset()
-        ..start();
-      final tree = await OffscreenTree.mount(
-        DefaultTextStyle(
-          style: style,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: spec.children,
-          ),
-        ),
-        width: spec.contentWidth,
-        mediaSize: spec.format.size,
-        content: content,
-      );
-      final root = tree.root;
-      // Famílias usadas no texto e ainda não registradas: do pubspec do app.
-      await registry.loadFromManifest({
-        style.fontFamily!,
-        ...PdfParagraphPainter.familiesIn(root),
-        ...content.fontFamilies,
-      }, bundle ?? rootBundle);
-      final contentHeight = root.size.height;
-      final starts = computePageStarts(root, contentHeight, spec.contentHeight);
-      layoutTime += sw.elapsed;
+    // 1. Monta e mede tudo fora da tela, e escolhe as quebras de página.
+    final layouts = await SectionLayout.layout(
+      pages,
+      mount: (widget, section, {height}) async {
+        final tree = await OffscreenTree.mount(
+          DefaultTextStyle(style: style, child: widget),
+          width: section.contentWidth,
+          height: height,
+          mediaSize: section.format.size,
+          content: content,
+        );
+        // Famílias usadas no texto e ainda não registradas: do pubspec do app.
+        await registry.loadFromManifest({
+          style.fontFamily!,
+          ...PdfParagraphPainter.familiesIn(tree.root),
+          ...content.fontFamilies,
+        }, bundle ?? rootBundle);
+        return tree;
+      },
+      baseFontSize: style.fontSize ?? 14,
+      warn: log.add,
+    );
+    final layoutTime = sw.elapsed;
 
-      // 2. Pinta cada página como uma janela sobre o conteúdo contínuo.
-      sw
-        ..reset()
-        ..start();
-      final margin = spec.margin;
-      for (var i = 0; i < starts.length; i++) {
-        final start = starts[i];
-        final end = i + 1 < starts.length ? starts[i + 1] : contentHeight;
-        final window = Rect.fromLTWH(margin.left, margin.top, spec.contentWidth, end - start);
-        final canvas = PdfCanvas(resources, log, visibleWindow: window)
-          ..writeRaw('1 0 0 -1 0 ${PdfWriter.num(spec.format.height)} cm\n')
-          ..save()
-          ..clipRect(window)
-          ..translate(margin.left, margin.top - start);
-        PdfPaintingContext(canvas, paragraphs, log, Offset.zero & root.size, vectorGraphics: content.vectorGraphics)
-          ..paintChild(root, Offset.zero)
-          ..dispose();
-        canvas.restore();
-        pageOps.add((spec, canvas.ops.toString()));
+    // 2. Pinta cada página como uma janela sobre o conteúdo contínuo.
+    sw.reset();
+    try {
+      for (final layout in layouts) {
+        for (var i = 0; i < layout.slices.length; i++) {
+          final canvas = PdfCanvas(resources, log, visibleWindow: Offset.zero & layout.section.format.size)
+            ..writeRaw('1 0 0 -1 0 ${PdfWriter.num(layout.section.format.height)} cm\n');
+          PagePainter(canvas, paragraphs, log, content.vectorGraphics).paint(layout, i);
+          pageOps.add((layout.section, canvas.ops.toString()));
+        }
       }
-      paintTime += sw.elapsed;
-      tree.dispose();
+    } finally {
+      for (final layout in layouts) {
+        layout.dispose();
+      }
     }
+    final paintTime = sw.elapsed;
 
     // 3. Escreve o arquivo.
     sw

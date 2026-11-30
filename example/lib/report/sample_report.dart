@@ -11,11 +11,30 @@ const _cardBlue = Color(0xFF2563EB);
 /// Relatório de exemplo, no molde do relatório de NOx do diagnox: só widgets
 /// do Flutter, do `fl_chart` e do `qr_flutter`, escritos como numa tela.
 ///
-/// É a lista de filhos de um `MultiPage`; a lib decide onde quebrar a página.
+/// A lib decide onde quebrar a página. A partir da segunda, um cabeçalho curto
+/// lembra de que relatório se trata, e o cabeçalho das tabelas se repete.
 class SampleReport {
   const SampleReport(this.data);
 
   final SampleData data;
+
+  MultiPage get page => MultiPage(
+    header: (page) => page.isFirst
+        ? const SizedBox.shrink()
+        : const Padding(
+            padding: EdgeInsets.only(bottom: 6),
+            child: Text('Relatório do sensor de NOx', style: TextStyle(fontSize: 8, color: Colors.grey)),
+          ),
+    footer: (page) => Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+        'Página ${page.number} de ${page.total}',
+        textAlign: TextAlign.right,
+        style: const TextStyle(fontSize: 7, color: Colors.grey),
+      ),
+    ),
+    children: children,
+  );
 
   List<Widget> get children => [
     const _Header(),
@@ -234,12 +253,14 @@ class _GridTable extends StatelessWidget {
           decoration: BoxDecoration(color: Colors.grey.shade200),
           children: [
             for (final h in header)
-              Padding(
-                padding: const EdgeInsets.all(3),
-                child: Text(
-                  h,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+              RepeatOnEachPage(
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Text(
+                    h,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ),
           ],

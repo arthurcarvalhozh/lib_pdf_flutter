@@ -20,8 +20,17 @@ import '../vector/vector_graphic_painter.dart';
 /// equivalente (filtro de cor, máscara de shader, filtro de imagem) são
 /// pintadas pelo próprio Flutter só naquele trecho e entram como imagem.
 class PdfPaintingContext extends PaintingContext {
-  PdfPaintingContext(this._canvas, this._paragraphs, this._log, Rect bounds, {this.vectorGraphics = const {}})
-    : super(ContainerLayer(), bounds);
+  PdfPaintingContext(
+    this._canvas,
+    this._paragraphs,
+    this._log,
+    Rect bounds, {
+    this.vectorGraphics = const {},
+    this.window,
+  }) : super(ContainerLayer(), bounds);
+
+  /// O pedaço da árvore que a página mostra. Null: a árvore toda.
+  final PdfPaintWindow? window;
 
   /// Render objects que mostram um desenho vetorial (o SVG do `flutter_svg`),
   /// pintado a partir dos comandos dele.
@@ -75,11 +84,7 @@ class PdfPaintingContext extends PaintingContext {
     // O aviso de gradiente vale só para a decoração do próprio render
     // object, nunca para os filhos.
     _canvas.pendingGradient = null;
-    if (child is RenderBox && !_canvas.isVisible(offset & child.size)) {
-      // Fora da página: nada a pintar. Filhos que desenham fora da própria
-      // caixa são raros nos relatórios; a etapa 7 trata isso direito.
-      return;
-    }
+    if (!_inWindow(child, offset)) return;
     if (child is RenderParagraph) {
       _paragraphs.paint(child, offset, _canvas, this);
       return;
@@ -107,6 +112,13 @@ class PdfPaintingContext extends PaintingContext {
         ..pictureBounds = previousPictureBounds
         ..blurOutset = previousOutset;
     }
+  }
+
+  /// Se [child] ou algo abaixo dele aparece na página.
+  bool _inWindow(RenderObject child, Offset offset) {
+    final extent = window?.extents[child];
+    if (extent != null) return window!.shows(extent);
+    return child is! RenderBox || _canvas.isVisible(offset & child.size);
   }
 
   /// Fronteiras de repintura aplicam o efeito na própria camada (no 3.47, o
@@ -221,6 +233,28 @@ class PdfPaintingContext extends PaintingContext {
   /// Limite da subárvore: o informado pela camada, senão a caixa do render
   /// object que a empurrou.
   Rect _layerBounds(Rect? bounds) => bounds ?? _currentBounds ?? estimatedBounds;
+}
+
+/// O pedaço de uma árvore que uma página mostra.
+class PdfPaintWindow {
+  const PdfPaintWindow(this.area, this.extents);
+
+  /// Em coordenadas da raiz da árvore.
+  final Rect area;
+
+  /// A área que cada render object e os descendentes dele ocupam, em
+  /// coordenadas da raiz. O que está fora da [area] não é pintado.
+  final Map<RenderObject, Rect> extents;
+
+  static const _eps = 0.05;
+
+  bool shows(Rect extent) {
+    // O vizinho que só encosta (a coluna ao lado) não aparece.
+    if (extent.width > _eps * 2 && (extent.left >= area.right - _eps || extent.right <= area.left + _eps)) return false;
+    // Sem altura (um traço, um divisor): é da página em que começa.
+    if (extent.height < _eps * 2) return extent.top >= area.top - _eps && extent.top < area.bottom - _eps;
+    return extent.top < area.bottom - _eps && extent.bottom > area.top + _eps;
+  }
 }
 
 /// Nome da camada para os avisos. O `runtimeType` não serve: o app do cliente

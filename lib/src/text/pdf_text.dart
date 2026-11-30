@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../canvas/pdf_canvas.dart';
+import 'text_lines.dart';
 import 'truetype.dart';
 
 /// Fonte escolhida para um caractere, com o que o Flutter sintetiza quando a
@@ -330,18 +331,35 @@ class PdfParagraphPainter {
       canvas.clipRect(offset & p.size);
     }
 
+    _checkWidths(glyphs, tp.textScaler, truncated);
+    final lastGlyph = glyphs.lastOrNull;
+    _keepOwnLines(glyphs, tp, offset, canvas);
     _paintBackgrounds(glyphs, offset, canvas);
     _paintShadows(glyphs, lines, offset, canvas, tp.textScaler);
-    _checkWidths(glyphs, tp.textScaler, truncated);
     _paintGlyphs(glyphs, lines, offset, canvas, tp.textScaler);
     _paintDecorations(glyphs, lines, offset, canvas, tp.textScaler);
-    if (truncated && p.overflow == TextOverflow.ellipsis && glyphs.isNotEmpty) {
-      _paintEllipsis(glyphs.last, lines, offset, canvas, tp.textScaler);
+    if (truncated && p.overflow == TextOverflow.ellipsis && lastGlyph != null && glyphs.contains(lastGlyph)) {
+      _paintEllipsis(lastGlyph, lines, offset, canvas, tp.textScaler);
     }
     if (p.overflow == TextOverflow.fade && clip) log.add('TextOverflow.fade pintado como corte');
 
     if (clip) canvas.restore();
     p.paintInlineChildren(context, offset);
+  }
+
+  /// Deixa só as linhas que são desta página. O parágrafo que passa de uma
+  /// página é pintado nas duas, e sem isto o texto sairia repetido (fora da
+  /// área visível, mas copiável).
+  static void _keepOwnLines(List<_Glyph> glyphs, TextPainter tp, Offset offset, PdfCanvas canvas) {
+    if (canvas.lineBand == null) return;
+    final length = tp.plainText.length;
+    final lines = textLines(tp.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: length)));
+    final owned = [for (final line in lines) canvas.ownsLine(line.shift(offset))];
+    glyphs.removeWhere((g) {
+      final y = (g.box.top + g.box.bottom) / 2;
+      final line = lines.indexWhere((l) => y > l.top - 0.5 && y < l.bottom + 0.5);
+      return line >= 0 && !owned[line];
+    });
   }
 
   /// A linha de base do filho de um `WidgetSpan`, a mesma que o Flutter

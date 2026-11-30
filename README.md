@@ -15,17 +15,27 @@ final bytes = await PdfDocument(
   title: 'Relatório',
   creator: 'diagnox 3.7.3',
   pages: [
-    MultiPage(children: [
-      const Text('Relatório do sensor de NOx', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      Table(border: TableBorder.all(), children: [...]),
-      KeepTogether(child: MeuCardDeGrafico(...)), // fl_chart, CustomPaint, o que a tela já usa
-    ]),
+    MultiPage(
+      footer: (page) => Text('Página ${page.number} de ${page.total}'),
+      children: [
+        const Text('Relatório do sensor de NOx', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        Table(
+          border: TableBorder.all(),
+          children: [
+            const TableRow(children: [RepeatOnEachPage(child: Text('Parâmetro'))]), // repete em cada página
+            ...
+          ],
+        ),
+        KeepTogether(child: MeuCardDeGrafico(...)), // fl_chart, CustomPaint, o que a tela já usa
+      ],
+    ),
   ],
 ).build();
 ```
 
 - Os `children` são widgets do Flutter: `Text`, `Table`, `Row`, `Container`, `ClipRRect`, `Opacity`, `CustomPaint`, gráficos do `fl_chart`, `QrImageView`...
-- A lib quebra a página entre linhas de texto e de tabela, nunca no meio delas. `KeepTogether` mantém um bloco inteiro na mesma página.
+- A lib quebra a página entre linhas de texto e de tabela, nunca no meio delas, e evita deixar uma linha de parágrafo sozinha ou um título longe do que ele apresenta (`keepTitles: false` desliga). O que não cabe numa página quebra em vez de dar erro; só um desenho ou uma imagem maior que a página é cortado, com aviso.
+- `KeepTogether` mantém um bloco na mesma página, `KeepWithNext` o mantém com o seguinte, `PageBreak` começa outra página e `RepeatOnEachPage` repete o cabeçalho de uma tabela ou seção enquanto ela continuar. `header` e `footer` recebem o número da página e o total. `SinglePage` é uma página avulsa (uma capa).
 - As fontes declaradas no `pubspec.yaml` do app são achadas sozinhas, pelo nome da família. `fonts: [PdfFont(...)]` é só para o que o app não declara (aceita TrueType, OpenType CFF e `.ttc`; `PdfFont.file` lê uma fonte do sistema). A fonte do PDF tem de ser a mesma que o Flutter usou para medir: se não for, a lib avisa.
 - O texto sai como texto real, copiável, com as quebras de linha, o alinhamento e o espaçamento da tela, e as fontes vão em subset (só os glifos usados). Peso, itálico e negrito sintéticos, sublinhado e afins, fundo, sombra, reticências, `WidgetSpan` e `Icon` (em vetor) funcionam. Caractere que a família não tem sai na `fontFamilyFallback` ou em outra fonte registrada que o tenha.
 - Os metadados (`title`, `author`, `subject`, `keywords`, `creator`, `creationDate`) aparecem nas propriedades do arquivo. `PdfPageFormat` tem A3, A4, A5, Carta e Legal, `.landscape`, `.portrait` e `PdfPageFormat.millimeters(largura, altura)`; cada `MultiPage` pode ter o seu.
@@ -34,7 +44,7 @@ final bytes = await PdfDocument(
 - Imagens (`Image`, `DecorationImage`), SVG (`SvgPicture`) e QR (`QrImageView`) entram como na tela: a lib espera carregarem antes de pintar, e também os `FutureBuilder`, por até `loadTimeout`. JPEG vai para o arquivo sem recomprimir. SVG e QR saem em vetor. A lib não depende do `flutter_svg`: reconhece o widget dele, na versão que o app usar.
 - `buildWithReport()` devolve, além dos bytes, os tempos e os avisos: o que não saiu em vetor ou não saiu fiel ao Flutter, como uma sombra rasterizada. Em modo debug, `build()` escreve esses avisos no console.
 
-O que ainda falta (cabeçalho e rodapé por página, o tema do app dentro do PDF, a configuração da fonte chinesa nos apps) está nas etapas do plano.
+O que ainda falta (o tema do app dentro do PDF, a configuração da fonte chinesa nos apps) está nas etapas do plano.
 
 ## Desenvolvimento
 

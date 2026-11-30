@@ -249,6 +249,19 @@ class PdfCanvas implements Canvas {
     return r.overlaps(visibleWindow) && r.overlaps(_s.clip);
   }
 
+  /// Faixa da página (em coordenadas de página) cujas linhas de texto são
+  /// pintadas. Null: todas.
+  (double, double)? lineBand;
+
+  /// Se a linha de texto na área [localRect] é desta página. Cada linha sai em
+  /// uma página só, a do meio dela.
+  bool ownsLine(Rect localRect) {
+    final band = lineBand;
+    if (band == null) return true;
+    final y = _s.m.applyRect(localRect).center.dy;
+    return y > band.$1 && y <= band.$2;
+  }
+
   void writeRaw(String s) => _ops.write(s);
 
   @override
@@ -519,6 +532,12 @@ class PdfCanvas implements Canvas {
     if (paint.color.a == 0 && paint.colorFilter == null && !paint.invertColors && paint.imageFilter == null) return;
     final stroke = paint.style == PaintingStyle.stroke;
     final outset = stroke ? paint.strokeWidth * 2 + 1 : 1.0;
+    // Fora da página: numa tabela longa, o Flutter pinta o fundo e as linhas
+    // de todas as linhas dela em cada página.
+    if (paint.maskFilter == null && paint.imageFilter == null && !isVisible(bounds.inflate(_reach(paint)))) {
+      if (paint.shader != null) pendingGradient = null;
+      return;
+    }
     final blend = _blendMode(paint.blendMode, paint.color.a);
     if (paint.maskFilter != null || paint.imageFilter != null) {
       _raster(bounds.inflate(outset + blurOutset), draw, density: 2, blendMode: blend, reason: 'desfoque rasterizado');
@@ -579,9 +598,23 @@ class PdfCanvas implements Canvas {
       _ops.write('${_rgb(paint.color)} rg\n');
       op = evenOdd ? 'f*' : 'f';
     }
+    final start = _ops.length;
+    _cullOutset = _reach(paint);
     path();
-    _ops.write('$op\n');
+    _cullOutset = null;
+    // Nenhum pedaço do caminho aparece.
+    if (_ops.length > start) _ops.write('$op\n');
   }
+
+  /// Até onde a pintura passa do caminho: meia espessura do traço, ou a ponta
+  /// de um canto vivo.
+  static double _reach(Paint paint) => paint.style == PaintingStyle.stroke
+      ? math.max(paint.strokeWidth, 1) / 2 * math.max(1.5, _miterLimit(paint)) + 1
+      : 1.0;
+
+  /// Quanto a pintura em curso passa do caminho; null se os pedaços dele que
+  /// não aparecem têm de ser escritos (num recorte, por exemplo).
+  double? _cullOutset;
 
   /// Escala (pixels por unidade local) de uma rasterização de [area].
   double rasterScale(Rect area, {double density = rasterDensity}) {
@@ -700,17 +733,69 @@ class PdfCanvas implements Canvas {
 
   /// O `dart:ui` não expõe os segmentos de um [Path]: o caminho é amostrado
   /// pelo comprimento e simplificado (Ramer-Douglas-Peucker).
+  /// Se o trecho do contorno pode aparecer na página. Um trecho cabe no
+  /// círculo em volta do meio dele, de raio igual à metade do comprimento.
+  bool _pieceShows(ui.PathMetric metric, double from, double to, double outset) {
+    final middle = metric.getTangentForOffset((from + to) / 2)?.position;
+    if (middle == null) return true;
+    return isVisible(Rect.fromCircle(center: middle, radius: (to - from) / 2 + outset + 0.01));
+  }
+
+  /// Amostra o trecho (menos o começo dele). Do que está fora da página só vai
+  /// o extremo: o lado da moldura de uma tabela longa tem a altura dela toda,
+  /// e amostrá-lo inteiro em cada página levaria minutos. A corda fica no
+  /// mesmo círculo do trecho, então o que aparece não muda.
+  void _samplePiece(ui.PathMetric metric, double from, double to, double outset, List<Offset> pts) {
+    final shows = _pieceShows(metric, from, to, outset);
+    if (shows && to - from > 128) {
+      final middle = (from + to) / 2;
+      _samplePiece(metric, from, middle, outset, pts);
+      _samplePiece(metric, middle, to, outset, pts);
+      return;
+    }
+    final n = shows ? math.max(1, ((to - from) / math.min(0.5, metric.length / 8)).ceil()) : 1;
+    for (var i = 1; i <= n; i++) {
+      final t = metric.getTangentForOffset(math.min(metric.length, from + (to - from) * i / n));
+      if (t != null) pts.add(t.position);
+    }
+  }
+
+  /// Os extremos do contorno, se ele é uma reta: o comprimento é a distância
+  /// entre eles, e os pontos do meio estão nela. Amostrar a linha de uma
+  /// tabela longa a cada meio ponto levaria segundos.
+  static (Offset, Offset)? _straight(ui.PathMetric metric) {
+    final length = metric.length;
+    if (length > 2000) return null; // A precisão não dá para garantir.
+    final a = metric.getTangentForOffset(0)?.position;
+    final b = metric.getTangentForOffset(length)?.position;
+    if (a == null || b == null) return null;
+    final chord = (b - a).distance;
+    if (length - chord > 1e-4 + length * 2e-7) return null;
+    final direction = (b - a) / chord;
+    for (var i = 1; i < 16; i++) {
+      final p = metric.getTangentForOffset(length * i / 16)?.position;
+      if (p == null) return null;
+      final d = p - a;
+      if ((d.dx * direction.dy - d.dy * direction.dx).abs() > 0.01) return null;
+    }
+    return (a, b);
+  }
+
   void _samplePath(Path path) {
     for (final metric in path.computeMetrics()) {
       final length = metric.length;
       if (length <= 0) continue;
-      final step = math.min(0.5, length / 8);
-      final n = math.max(2, (length / step).ceil() + 1);
-      final pts = <Offset>[];
-      for (var i = 0; i < n; i++) {
-        final t = metric.getTangentForOffset(math.min(length, i * length / (n - 1)));
-        if (t != null) pts.add(t.position);
+      final outset = _cullOutset;
+      if (outset != null && !_pieceShows(metric, 0, length, outset)) continue;
+      if (!metric.isClosed) {
+        if (_straight(metric) case (final from, final to)) {
+          _m(from.dx, from.dy);
+          _l(to.dx, to.dy);
+          continue;
+        }
       }
+      final pts = <Offset>[?metric.getTangentForOffset(0)?.position];
+      _samplePiece(metric, 0, length, outset ?? 1, pts);
       final simplified = _rdp(pts, 0.02);
       if (simplified.isEmpty) continue;
       _m(simplified.first.dx, simplified.first.dy);

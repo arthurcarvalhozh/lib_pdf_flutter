@@ -26,6 +26,15 @@
   PNG e afins em cinza, indexados ou RGB, comprimidos fora da isolate da
   interface; `SvgPicture` em vetor sem depender do `flutter_svg`; `QrImageView`
   em vetor; gradientes com transparência em vetor; `drawPicture` rasterizado.
+- Paginação (etapa 7): a quebra cai entre linhas de texto, linhas de tabela e
+  filhos de `Column`, em qualquer profundidade; título fica com o que vem
+  depois; bloco maior que a página quebra em vez de dar erro. `RepeatOnEachPage`,
+  `PageBreak`, `KeepWithNext`, `SinglePage`, e `header`/`footer` por página com
+  número e total (`PdfPageInfo`). `KeepTogether` vale em qualquer nível.
+- Mudança: `PdfDocument.pages` é `List<PdfSection>` (`MultiPage` ou
+  `SinglePage`).
+- Desempenho: o que está fora da página não é mais calculado nem escrito. Uma
+  tabela de 1.000 linhas (24 páginas) pinta em 0,3 s em vez de 7 s.
 - `tool/aot_check.sh` e job `aot` no CI: gera um PDF com a lib compilada em AOT.
   Os avisos de camada não dependem mais do nome da classe, que o `--obfuscate`
   troca.

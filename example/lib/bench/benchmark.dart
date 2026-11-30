@@ -27,7 +27,7 @@ Future<void> runBenchmark({
   final current = await CurrentMethod.load();
   Future<PdfBuildResult> lib() => PdfDocument(
     textStyle: const TextStyle(fontFamily: 'Montserrat', fontSize: 9, color: Colors.black),
-    pages: [MultiPage(children: SampleReport(data).children)],
+    pages: [SampleReport(data).page],
   ).buildWithReport();
 
   await current.generate(chartBoundary, data);

@@ -10,18 +10,20 @@ import 'async_content.dart';
 /// Flutter faz para uma janela, mas nada é desenhado em pixels: depois do
 /// layout, a árvore é pintada pelo `PdfPaintingContext`.
 class OffscreenTree {
-  OffscreenTree._(this.root, this._pipelineOwner, this._buildOwner, this._focusManager, this._element);
+  OffscreenTree._(this.root, this._view, this._pipelineOwner, this._buildOwner, this._focusManager, this._element);
 
   static const _imageDensity = 3.0;
 
   /// Raiz do conteúdo, já medida.
   final RenderRepaintBoundary root;
+  final RenderView _view;
   final PipelineOwner _pipelineOwner;
   final BuildOwner _buildOwner;
   final FocusManager _focusManager;
   final RenderObjectToWidgetElement<RenderBox> _element;
 
-  /// Monta [widget] com largura fixa [width] e altura livre.
+  /// Monta [widget] com largura fixa [width] e altura livre, ou fixa em
+  /// [height].
   ///
   /// [mediaSize] é o tamanho que os widgets veem em `MediaQuery` (a página).
   ///
@@ -31,12 +33,13 @@ class OffscreenTree {
     required double width,
     required Size mediaSize,
     required PdfAsyncContent content,
+    double? height,
   }) async {
     content.needsRemount = false;
-    final tree = await _mount(widget, width: width, mediaSize: mediaSize, content: content);
+    final tree = await _mount(widget, width: width, height: height, mediaSize: mediaSize, content: content);
     if (!content.needsRemount) return tree;
     // A árvore antiga só sai depois: ela mantém vivo o que já carregou.
-    final again = await _mount(widget, width: width, mediaSize: mediaSize, content: content);
+    final again = await _mount(widget, width: width, height: height, mediaSize: mediaSize, content: content);
     tree.dispose();
     return again;
   }
@@ -44,13 +47,14 @@ class OffscreenTree {
   static Future<OffscreenTree> _mount(
     Widget widget, {
     required double width,
+    required double? height,
     required Size mediaSize,
     required PdfAsyncContent content,
   }) async {
     final dispatcher = WidgetsBinding.instance.platformDispatcher;
     final view = dispatcher.implicitView ?? dispatcher.views.first;
     final boundary = RenderRepaintBoundary();
-    final constraints = BoxConstraints(minWidth: width, maxWidth: width);
+    final constraints = _constraints(width, height);
     final renderView = RenderView(
       view: view,
       child: boundary,
@@ -70,11 +74,39 @@ class OffscreenTree {
       container: boundary,
       child: wrapped,
     ).attachToRenderTree(buildOwner);
-    final tree = OffscreenTree._(boundary, pipelineOwner, buildOwner, focusManager, element);
+    final tree = OffscreenTree._(boundary, renderView, pipelineOwner, buildOwner, focusManager, element);
     tree._pump();
     await content.settle(element, tree._pump);
     pipelineOwner.flushCompositingBits();
     return tree;
+  }
+
+  static BoxConstraints _constraints(double width, double? height) =>
+      BoxConstraints(minWidth: width, maxWidth: width, minHeight: height ?? 0, maxHeight: height ?? double.infinity);
+
+  /// Mede de novo com a altura fixa em [height]. Devolve falso se já era a
+  /// altura da árvore.
+  bool resize({required double height}) {
+    if ((root.size.height - height).abs() < 0.01) return false;
+    final constraints = _constraints(root.size.width, height);
+    _view.configuration = ViewConfiguration(logicalConstraints: constraints, physicalConstraints: constraints);
+    _pump();
+    _pipelineOwner.flushCompositingBits();
+    return true;
+  }
+
+  /// Os render objects dos `ColoredBox` visíveis. A classe deles é privada,
+  /// e só o widget diz o que são.
+  Set<RenderObject> get coloredBoxes {
+    final found = Set<RenderObject>.identity();
+    void visit(Element e) {
+      final widget = e.widget;
+      if (widget is ColoredBox && widget.color.a > 0) found.add(e.renderObject!);
+      e.visitChildElements(visit);
+    }
+
+    visit(_element);
+    return found;
   }
 
   void _pump() {

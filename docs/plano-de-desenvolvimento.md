@@ -3,7 +3,7 @@
 > **O que é:** a análise de como o `package:pdf` (com o `package:printing`) é usado hoje nos dois apps e o plano, dividido em etapas, para escrever uma lib de PDF nossa que o substitua
 > **Para que serve:** alinhar a abordagem, a ordem de trabalho e as decisões em aberto antes de escrever código, e acompanhar o andamento etapa por etapa
 > **Quando consultar:** antes de começar cada etapa (seção 7), e sempre que uma pergunta da seção 11 for respondida
-> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2, 3, 4, 5 e 6 concluídas; a próxima é a 7 (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
+> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2 a 7 concluídas; a próxima é a 8 (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
 
 ## 1. Contexto
 
@@ -247,7 +247,7 @@ A árvore não aparece na tela e não precisa de rolagem: a lib cria a própria 
 | Opacidade, recorte, transformação, gradiente | Têm equivalente em PDF | Traduzidos para vetor |
 | Blur, `BackdropFilter`, `ShaderMask`, alguns modos de mistura | Não têm equivalente em PDF | Só aquela subárvore é rasterizada, com aviso no log |
 | Widgets que não fazem sentido no papel | Animação, rolagem, campo de texto, `PlatformView` | Animação sai no estado inicial; conteúdo rolável precisa ser montado sem rolagem (a etapa 8 documenta como); `PlatformView` não é suportado |
-| Paginação | O layout do Flutter é uma faixa contínua, sem páginas | A lib monta o conteúdo como uma faixa na largura da página e escolhe pontos de quebra seguros (entre linhas de tabela, entre filhos de `Column`, entre linhas de texto). Cada página é uma janela sobre essa faixa. Widgets da lib marcam "manter junto", "quebrar aqui" e "repetir este cabeçalho" |
+| Paginação | O layout do Flutter é uma faixa contínua, sem páginas | A lib monta o conteúdo como uma faixa na largura da página e escolhe pontos de quebra seguros (entre linhas de tabela, entre filhos de `Column`, entre linhas de texto; seção 7.9). Cada página é uma janela sobre essa faixa. Widgets da lib marcam "manter junto", "quebrar aqui" e "repetir este cabeçalho" |
 | Motor do Flutter | A geração precisa do Flutter rodando | Gera na isolate da interface, como hoje, cedendo a vez entre páginas para não travar a tela. Testes com `flutter test`. Os dois apps estão no Flutter 3.47.1; a lib fixa essa versão e é retestada a cada atualização |
 
 ### 4.5 Fora do escopo (proposta)
@@ -263,11 +263,13 @@ final bytes = await PdfDocument(
   fonts: fontesDoApp,
   pages: [
     MultiPage(
-      header: (page) => CabecalhoDoRelatorio(relatorio, page: page),
+      header: (page) => CabecalhoDoRelatorio(relatorio),
+      footer: (page) => Text('${page.number} de ${page.total}'),
       children: [
         RelatorioSection(title: 'Dados da empresa', child: ...), // widget do próprio app
         Table(...),                                              // Table do Flutter
         KeepTogether(child: CardDoGrafico(...)),
+        const PageBreak(),
         LineChart(...),                                          // gráfico da lib, o mesmo da tela
       ],
     ),
@@ -280,9 +282,9 @@ O que a lib acrescenta ao Flutter:
 | Peça | Para que serve |
 |---|---|
 | `PdfDocument` | Junta páginas, fontes e metadados e gera os bytes |
-| `Page` / `MultiPage` | Página única ou conteúdo que flui por várias páginas, com formato e margens |
-| cabeçalho e rodapé | Construídos por página, com número da página e total |
-| `PageBreak`, `KeepTogether`, `RepeatOnEachPage` | Controle da paginação |
+| `SinglePage` / `MultiPage` | Página única ou conteúdo que flui por várias páginas, com formato e margens. `Page` já é do Flutter (Navigator), daí `SinglePage` |
+| `header` e `footer` | Construídos por página, com número da página e total (`PdfPageInfo`) |
+| `PageBreak`, `KeepTogether`, `KeepWithNext`, `RepeatOnEachPage` | Controle da paginação |
 | registro de fontes | Liga o nome da família no `TextStyle` aos bytes da fonte |
 | gráficos | Widgets de gráfico que funcionam na tela e no PDF (seção 6) |
 
@@ -308,7 +310,7 @@ Cada etapa termina com testes e com um PDF de exemplo conferido em quatro leitor
 | 4 | Canvas PDF | P G | concluída em 27/11/2026: os 7 casos visuais batem com a pintura do Flutter no Poppler, no Ghostscript e no PDFium (seção 7.6) |
 | 5 | Texto e fontes | P S | concluída em 27/11/2026: texto real em subset, fallback por caractere, fontes do pubspec, ícones e CJK em CFF; casos de texto batem com o Flutter nos três leitores (seção 7.7). Fonte do chinês: TrueType dentro do app (pergunta 5) |
 | 6 | Imagens, SVG e QR | P | concluída em 30/11/2026: SVG e QR em vetor, JPEG sem decodificar, espera do carregamento; os SVGs e logos dos dois apps batem com o Flutter (seção 7.8). CI verde em `d9282da` |
-| 7 | Paginação | P S | não iniciada |
+| 7 | Paginação | P S | concluída em 30/11/2026: quebras em qualquer profundidade, cabeçalho de tabela repetido, cabeçalho e rodapé com número e total; a lista de ARLA de 30 etapas e os 100 parâmetros quebram certo (seção 7.9) |
 | 8 | Cobertura de widgets | P S | não iniciada |
 | 9 | Gráficos nativos | G | não iniciada |
 | 10 | Ligação com o visualizador atual | S | não iniciada |
@@ -442,14 +444,25 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 
 **Objetivo:** conteúdo de qualquer tamanho flui pelas páginas sem armadilha.
 
-- [ ] `Page` e `MultiPage` com formato e margens.
-- [ ] Pontos de quebra seguros: entre linhas de `Table`, entre filhos de `Column`, entre linhas de texto, em qualquer profundidade.
-- [ ] `KeepTogether`, `PageBreak` e cabeçalho de tabela repetido na página seguinte.
-- [ ] Cabeçalho e rodapé por página, com número da página e total.
-- [ ] Bloco maior que a página quebra em vez de lançar exceção.
-- [ ] Título mantido com o conteúdo seguinte (na prova, o título de uma seção ficou sozinho no fim da página).
+- [x] `SinglePage` e `MultiPage` com formato e margens, misturadas no mesmo documento. A página única se chama `SinglePage` porque `Page` já é do Flutter.
+- [x] Pontos de quebra seguros: entre linhas de `Table`, entre filhos de `Column`, entre linhas de texto, em qualquer profundidade. A lib percorre a árvore já medida e anota o que não pode ser cortado e o que é melhor não cortar (linha de parágrafo sozinha, borda de um cartão longe do conteúdo, título). Em cada página, escolhe a quebra mais baixa que respeita tudo e só abre mão, na ordem, do que for preciso.
+- [x] `KeepTogether`, `PageBreak` e cabeçalho de tabela repetido na página seguinte (`RepeatOnEachPage`, também fora de tabela), mais `KeepWithNext`.
+- [x] Cabeçalho e rodapé por página (`header`, `footer`), com número da página e total. A altura pode variar de página para página, e o número corre por todas as partes do documento.
+- [x] Bloco maior que a página quebra em vez de lançar exceção. Só desenho e imagem maiores que a página são cortados, com aviso.
+- [x] Título mantido com o conteúdo seguinte, reconhecido sozinho (texto curto todo em negrito ou 20 % maior que o padrão); `keepTitles: false` desliga.
+- [x] O que está fora da página não é calculado nem escrito. Sem isso, cada página pagava pela tabela inteira.
 
 **Pronto quando:** a lista de 30 etapas da bomba de ARLA (o caso que derrubava o relatório, seção 2.3.2) e um relatório com 100 parâmetros quebram página corretamente, com o cabeçalho da tabela repetido.
+
+**Conferido em 30/11/2026:**
+
+- `test/pagination_test.dart` (42 testes, com os dois casos do "pronto quando") lê o PDF com o `pdftotext` e confere em que página e altura cada palavra saiu.
+- `test/pagination_random_test.dart` gera documentos aleatórios (textos, tabelas, colunas, blocos, cabeçalhos) e confere que nada some, repete, sai da área útil ou se sobrepõe. Rodam 40 por vez; `PAGINATION_SEEDS=30000-36000` muda o intervalo. Ele achou erros que os testes escritos à mão não viam. Com o código final, 6.000 documentos novos passaram.
+- Para saber se os testes pegam erros, a paginação foi estragada de 54 formas, uma por vez. Na primeira rodada passaram 9 sem ninguém notar, e os testes foram completados. No fim só uma passou, a de um filtro que não mudava o resultado e foi retirado.
+- Os 178 PDFs dos testes passam no Ghostscript estrito e no Poppler; os casos visuais das etapas 4 a 6 continuam iguais (no máximo 0,43 %). A lista de ARLA e os 100 parâmetros foram vistos também no PDFium (Chrome), e o app em AOT passou a usar as peças desta etapa.
+- Tempo de pintura de uma tabela de quatro colunas no computador, em debug, antes e depois: 250 linhas, 408 → 71 ms; 1.000 linhas (24 páginas), 7,1 → 0,22 s; 2.000 linhas (47 páginas), 25 → 0,5 s. O layout não mudou.
+
+**Limites:** colunas lado a lado sem um ponto de quebra em comum quebram entre linhas de texto, então uma linha de uma coluna pode descer sozinha. A borda de um bloco que quebra fica aberta na quebra. Canto vivo de `Path` livre continua aproximado (seção 4.4). Não foi feito: abrir no Acrobat e no Android (etapa 10) e medir no tablet.
 
 ### 7.10 Etapa 8: cobertura de widgets
 
@@ -530,8 +543,8 @@ lib_pdf/
       image/              imagens: JPEG como está, pixels comprimidos
       vector/             leitura e pintura de SVG (formato do vector_graphics)
       render/             montagem e layout fora da tela
-      pagination/         pontos de quebra, páginas, cabeçalho e rodapé
-      widgets/            PdfDocument, Page, MultiPage, PageBreak, KeepTogether
+      pagination/         análise da faixa, pontos de quebra, cabeçalho e rodapé
+      widgets/            PdfDocument, MultiPage, SinglePage, PageBreak, KeepTogether...
       charts/             LineChart e eixos
   test/
   example/                app Flutter de exemplo
@@ -564,7 +577,7 @@ lib_pdf/
 3. **Gráficos:** além de linha, quais tipos são necessários (barra, pizza, gauge)? O visual no papel deve ser igual ao da tela (card colorido, linha branca) ou próprio para papel (fundo branco)?
 4. ~~**Preview, salvar e compartilhar:** ficam na lib ou em cada app?~~ **Respondida em 27/11/2026:** o visualizador fica como está hoje, em cada app (`PdfPreview` do `printing`); a lib não tem preview próprio.
 5. ~~**Fontes:** quais famílias os PDFs vão usar? De onde vem a fonte para chinês?~~ **Respondida em 27/11/2026:** opção (b) abaixo, uma fonte chinesa TrueType dentro de cada app, declarada no `pubspec.yaml` e usada como `fontFamilyFallback` no tema, para a tela e o PDF usarem a mesma fonte. A escolha da fonte (Noto Sans SC estática ou Droid Sans Fallback) e a configuração nos apps entram na migração (etapas 11 e 12).
-   *Contexto da decisão.* As famílias são as famílias são as do `pubspec.yaml` de cada app (Montserrat nos dois, mais a DigitalFont no diagnox), carregadas pela lib sozinhas. *Falta decidir a fonte do chinês.* Hoje o app não tem fonte chinesa: na tela, o Android usa a dele (no tablet, a `SECCJK` da Samsung). O PDF precisa da mesma fonte que o Flutter usou para medir. Duas saídas:
+   *Contexto da decisão.* As famílias são as do `pubspec.yaml` de cada app (Montserrat nos dois, mais a DigitalFont no diagnox), carregadas pela lib sozinhas. Faltava decidir a fonte do chinês. Hoje o app não tem fonte chinesa: na tela, o Android usa a dele (no tablet, a `SECCJK` da Samsung). O PDF precisa da mesma fonte que o Flutter usou para medir. Duas saídas:
    - **(a) fonte do próprio aparelho:** a lib lê a fonte chinesa do sistema em `/system/fonts` (o `PdfFont.file` já lê `.ttc` e CFF; falta só achar o arquivo sozinha pelo `fonts.xml`, o que seria feito com esta escolha). Sem aumentar o app, e o PDF fica igual à tela daquele aparelho. Depende do aparelho: funciona com fontes TrueType e CFF, como a do tablet; aparelhos com a Noto CJK variável (CFF2) precisariam de suporte a CFF2, que ainda não existe. PDFs gerados em aparelhos diferentes podem sair com fontes diferentes.
    - **(b) fonte chinesa no app**, que a lib já suporta como está (por exemplo a Noto Sans SC estática, TrueType, licença OFL; ou a Droid Sans Fallback, Apache 2.0, 3,9 MB): declarada no `pubspec.yaml` e usada como `fontFamilyFallback` no tema, para a tela e o PDF usarem a mesma. O PDF sai igual em todo aparelho e na tela, mas o app cresce alguns MB.
    - **Recomendação:** (b), porque o relatório é um documento e deve sair igual em qualquer tablet; (a) fica como alternativa se o tamanho do app pesar. **Escolhida: (b).**

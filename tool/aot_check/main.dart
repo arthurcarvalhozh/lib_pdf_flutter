@@ -33,7 +33,14 @@ Future<void> main() async {
     final result = await PdfDocument(
       title: 'AOT',
       textStyle: _style,
-      pages: [MultiPage(children: _children)],
+      pages: [
+        const SinglePage(child: Center(child: Text('Capa'))),
+        MultiPage(
+          header: (p) => Text('Cabecalho ${p.number}'),
+          footer: (p) => Text('Pagina ${p.number} de ${p.total}'),
+          children: _children,
+        ),
+      ],
     ).buildWithReport();
     File(Platform.environment['AOT_OUT']!).writeAsBytesSync(result.bytes);
     print('avisos: ${result.warnings}; imagens: ${result.imageCount}; páginas: ${result.pageCount}');
@@ -42,7 +49,8 @@ Future<void> main() async {
       problems.add('avisos a mais: ${found.difference(_warnings)}; a menos: ${_warnings.difference(found)}');
     }
     if (result.imageCount != _images) problems.add('${result.imageCount} imagens, esperadas $_images');
-    if (result.pageCount < 2) problems.add('a tabela longa não quebrou a página');
+    // A capa, as duas da tabela longa e a do PageBreak.
+    if (result.pageCount != 4) problems.add('${result.pageCount} páginas, esperadas 4');
     if (result.rasterizedTextCount != 0) problems.add('texto rasterizado');
   } on Object catch (e, stack) {
     problems.add('$e\n$stack');
@@ -141,7 +149,22 @@ List<Widget> get _children => [
   Table(
     border: TableBorder.all(),
     children: [
+      const TableRow(
+        children: [
+          RepeatOnEachPage(child: Text('Linha')),
+          Text('Pressao'),
+        ],
+      ),
       for (var i = 0; i < 80; i++) TableRow(children: [Text('Linha $i'), Text('${i * 1.5} bar')]),
     ],
+  ),
+  const PageBreak(),
+  const KeepTogether(
+    child: Column(
+      children: [
+        KeepWithNext(child: Text('Legenda')),
+        Text('Fim'),
+      ],
+    ),
   ),
 ];

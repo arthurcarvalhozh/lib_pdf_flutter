@@ -24,7 +24,7 @@ void main() {
       () => PdfDocument(
         title: 'Relatório de exemplo',
         textStyle: const TextStyle(fontFamily: 'Montserrat', fontSize: 9, color: Colors.black),
-        pages: [MultiPage(children: SampleReport(SampleData()).children)],
+        pages: [SampleReport(SampleData()).page],
       ).buildWithReport(),
     );
 
