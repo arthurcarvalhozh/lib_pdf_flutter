@@ -21,3 +21,10 @@
 - Mudança: `PdfFont` não tem mais `weight`. O peso e o itálico vêm do
   arquivo da fonte, como no Flutter. `fonts` do `PdfDocument` passou a ser
   opcional.
+- Imagens, SVG e QR (etapa 6): a lib espera imagens, SVGs e `FutureBuilder`s
+  carregarem (`loadTimeout`); JPEG sem decodificar, com a rotação do EXIF;
+  PNG e afins em cinza, indexados ou RGB, comprimidos fora da isolate da
+  interface; `SvgPicture` em vetor sem depender do `flutter_svg`; `QrImageView`
+  em vetor; gradientes com transparência em vetor; `drawPicture` rasterizado.
+- Correções: junta de traço (miter) saía chanfrada; raio de `RRect` maior que
+  o lado; forma de alfa 0 saía preta no Ghostscript.

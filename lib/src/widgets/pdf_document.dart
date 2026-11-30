@@ -9,6 +9,7 @@ import '../document/pdf_build_result.dart';
 import '../document/pdf_writer.dart';
 import '../image/image_writer.dart';
 import '../pagination/page_breaks.dart';
+import '../render/async_content.dart';
 import '../render/offscreen_tree.dart';
 import '../render/pdf_painting_context.dart';
 import '../text/pdf_font.dart';
@@ -44,6 +45,7 @@ class PdfDocument {
     this.creationDate,
     this.textStyle,
     this.bundle,
+    this.loadTimeout = const Duration(seconds: 15),
   }) : assert(
          fonts.isNotEmpty || textStyle?.fontFamily != null,
          'Diga a família padrão em textStyle ou registre uma fonte em fonts.',
@@ -79,6 +81,10 @@ class PdfDocument {
   /// Sem ele: a família da primeira fonte de [fonts], tamanho 10, preto.
   final TextStyle? textStyle;
 
+  /// Quanto esperar pelas imagens, SVGs e `FutureBuilder`s. O que não
+  /// carregar a tempo fica de fora, com aviso.
+  final Duration loadTimeout;
+
   /// Gera o PDF e devolve os bytes.
   ///
   /// Em modo debug, escreve no console o que não saiu fiel ao Flutter.
@@ -94,6 +100,15 @@ class PdfDocument {
   Future<PdfBuildResult> buildWithReport() async {
     final log = PdfLog();
     final resources = PdfResources();
+    final content = PdfAsyncContent(resources, log, timeout: loadTimeout);
+    try {
+      return await _build(log, resources, content);
+    } finally {
+      content.dispose();
+    }
+  }
+
+  Future<PdfBuildResult> _build(PdfLog log, PdfResources resources, PdfAsyncContent content) async {
     final registry = PdfFontRegistry(resources, log);
     for (final f in fonts) {
       registry.register(f.family, f.bytes, faceIndex: f.faceIndex);
@@ -125,12 +140,14 @@ class PdfDocument {
         ),
         width: spec.contentWidth,
         mediaSize: spec.format.size,
+        content: content,
       );
       final root = tree.root;
       // Famílias usadas no texto e ainda não registradas: do pubspec do app.
       await registry.loadFromManifest({
         style.fontFamily!,
         ...PdfParagraphPainter.familiesIn(root),
+        ...content.fontFamilies,
       }, bundle ?? rootBundle);
       final contentHeight = root.size.height;
       final starts = computePageStarts(root, contentHeight, spec.contentHeight);
@@ -150,7 +167,7 @@ class PdfDocument {
           ..save()
           ..clipRect(window)
           ..translate(margin.left, margin.top - start);
-        PdfPaintingContext(canvas, paragraphs, log, Offset.zero & root.size)
+        PdfPaintingContext(canvas, paragraphs, log, Offset.zero & root.size, vectorGraphics: content.vectorGraphics)
           ..paintChild(root, Offset.zero)
           ..dispose();
         canvas.restore();
@@ -174,7 +191,12 @@ class PdfDocument {
     };
     final xobjects = <String, Object>{};
     for (final pending in resources.images) {
-      xobjects[pending.name] = await writeImage(w, pending.image, interpolate: pending.interpolate);
+      xobjects[pending.name] = await writeImage(
+        w,
+        pending.image,
+        interpolate: pending.interpolate,
+        encoded: resources.encodedOf(pending.image),
+      );
       // Clones e imagens criadas pela lib: são dela para descartar.
       pending.image.dispose();
     }
@@ -185,13 +207,29 @@ class PdfDocument {
         'Type': const PdfName('XObject'),
         'Subtype': const PdfName('Form'),
         'BBox': [b.left, b.top, b.right, b.bottom],
-        'Group': <String, Object>{'Type': const PdfName('Group'), 'S': const PdfName('Transparency')},
+        'Group': <String, Object>{
+          'Type': const PdfName('Group'),
+          'S': const PdfName('Transparency'),
+          if (form.isMask) ...{'CS': const PdfName('DeviceRGB'), 'I': true},
+        },
         'Resources': resourcesRef,
       }, latin1.encode(form.ops));
     }
     w.set(resourcesRef, <String, Object>{
       if (fontRefs.isNotEmpty) 'Font': fontRefs,
-      if (resources.graphicsStates.isNotEmpty) 'ExtGState': resources.graphicsStates,
+      if (resources.graphicsStates.isNotEmpty || resources.softMasks.isNotEmpty)
+        'ExtGState': <String, Object>{
+          ...resources.graphicsStates,
+          for (final mask in resources.softMasks)
+            mask.name: <String, Object>{
+              'Type': const PdfName('ExtGState'),
+              'SMask': <String, Object>{
+                'Type': const PdfName('Mask'),
+                'S': PdfName(mask.luminosity ? 'Luminosity' : 'Alpha'),
+                'G': xobjects[mask.form]!,
+              },
+            },
+        },
       if (resources.shadings.isNotEmpty) 'Shading': resources.shadings,
       if (xobjects.isNotEmpty) 'XObject': xobjects,
     });

@@ -6,6 +6,7 @@
 // deixou de chamar pushOpacity e passou a criar a camada em
 // updateCompositedLayer). Cada teste aqui trava um desses pontos: se uma
 // atualização do Flutter quebrar um deles, o teste falha antes do relatório.
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, PictureRecorder;
 
@@ -19,6 +20,18 @@ import 'support/shadows.dart';
 import 'support/test_fonts.dart';
 
 void main() {
+  test('a lib não usa membros do Flutter que só funcionam em debug', () {
+    // Em release estes lançam exceção, e o `flutter test` (que roda em debug)
+    // não acusa: um `Image.debugDisposed` já quebrou todo PDF com imagem.
+    final debugOnly = RegExp(
+      r'\b(debugDisposed|debugNeedsLayout|debugNeedsPaint|debugNeedsCompositingBitsUpdate|debugLayer|'
+      r'debugGetOpenHandleStackTraces|debugDoingThisLayout)\b',
+    );
+    for (final file in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      expect(debugOnly.allMatches(file.readAsStringSync()).map((m) => m.group(0)), isEmpty, reason: file.path);
+    }
+  });
+
   late List<PdfFont> fonts;
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();

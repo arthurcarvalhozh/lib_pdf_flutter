@@ -93,19 +93,30 @@ void main() {
       expect(pdf.pageContents.single, matches(RegExp(r'\n0 1 -1 0 [-\d.]+ [-\d.]+ cm\n/Sh\d+ sh\n')));
     });
 
-    testWidgets('cores com opacidades diferentes e varredura viram imagem, com aviso', (tester) async {
-      final (result, _) = await buildPdf(tester, fonts, [
+    testWidgets('cores com opacidades diferentes viram shading com máscara de transparência', (tester) async {
+      final (result, pdf) = await buildPdf(tester, fonts, [
         Container(
           height: 40,
           decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFF0000), Color(0x000000FF)])),
         ),
+      ]);
+      expect(result.imageCount, 0);
+      expect(result.warnings, isEmpty);
+      expect(pdf.text, contains('/S /Luminosity'));
+      expect(pdf.text, contains('/C0 [1] /C1 [0]'), reason: 'a opacidade, em cinza');
+      // Como no Flutter, a ponta transparente não mancha: fica vermelho até sumir.
+      expect(pdf.text, contains('/C0 [1 0 0] /C1 [1 0 0]'));
+    });
+
+    testWidgets('varredura vira imagem, com aviso', (tester) async {
+      final (result, _) = await buildPdf(tester, fonts, [
         Container(
           height: 40,
           decoration: const BoxDecoration(gradient: SweepGradient(colors: [Color(0xFFFF0000), Color(0xFF0000FF)])),
         ),
       ]);
-      expect(result.imageCount, 2);
-      expect(result.warnings['gradiente sem equivalente em PDF rasterizado'], 2);
+      expect(result.imageCount, 1);
+      expect(result.warnings['gradiente sem equivalente em PDF rasterizado'], 1);
     });
 
     testWidgets('shader pintado por painter vira imagem recortada pelo caminho vetorial', (tester) async {
@@ -357,6 +368,54 @@ void main() {
       final ops = pdf.pageContents.single;
       expect(ops, contains('1 J 2 j'));
       expect(ops, contains('\nf*\n'));
+    });
+  });
+
+  group('formas', () {
+    testWidgets('o limite da junta é o do Paint, não o que o getter dele devolve', (tester) async {
+      final (_, pdf) = await buildPdf(tester, fonts, [
+        painted((canvas, size) {
+          final stroke = Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 4;
+          canvas.drawRect(const Rect.fromLTWH(5, 5, 30, 20), stroke);
+          canvas.drawRect(const Rect.fromLTWH(50, 5, 30, 20), stroke..strokeMiterLimit = 9);
+        }),
+      ]);
+      final ops = pdf.pageContents.single;
+      expect(ops, contains(' 4 M\n'), reason: 'o padrão do Flutter');
+      expect(ops, contains(' 9 M\n'));
+      expect(ops, isNot(contains(' 0 M\n')));
+    });
+
+    testWidgets('raio maior que metade do lado encolhe, como no Flutter', (tester) async {
+      final (_, pdf) = await buildPdf(tester, fonts, [
+        painted((canvas, size) {
+          canvas.drawRRect(RRect.fromLTRBR(0, 0, 10, 10, const Radius.circular(20)), Paint());
+        }),
+      ]);
+      expect(pdf.pageContents.single, contains('5 0 m\n'), reason: 'raio 5, metade do lado');
+    });
+
+    testWidgets('cor transparente não pinta nada', (tester) async {
+      final (_, pdf) = await buildPdf(tester, fonts, [
+        painted((canvas, size) {
+          canvas.drawRect(const Rect.fromLTWH(1, 2, 3, 4), Paint()..color = const Color(0x00FFFFFF));
+        }),
+      ]);
+      expect(pdf.pageContents.single, isNot(contains('1 2 3 4 re')));
+    });
+
+    testWidgets('drawPicture é rasterizado na área do widget, com aviso', (tester) async {
+      final (result, _) = await buildPdf(tester, fonts, [
+        painted((canvas, size) {
+          final recorder = ui.PictureRecorder();
+          Canvas(recorder).drawCircle(const Offset(20, 20), 10, Paint());
+          canvas.drawPicture(recorder.endRecording());
+        }),
+      ]);
+      expect(result.imageCount, 1);
+      expect(result.warnings.keys, contains('Picture (drawPicture) rasterizado'));
     });
   });
 }

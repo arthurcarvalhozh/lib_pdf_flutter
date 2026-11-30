@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 
 import '../document/pdf_writer.dart';
 import '../text/truetype.dart';
+import 'pdf_path.dart';
 import 'pdf_shading.dart';
 
 /// Registro do que a pintura não conseguiu traduzir em vetor. Vira os
@@ -36,10 +37,22 @@ class PdfPendingImage {
 /// Grupo de transparência: um Form XObject pintado com opacidade e modo de
 /// mistura próprios, como uma camada do Flutter.
 class PdfForm {
-  PdfForm(this.name, this.bbox, this.ops);
+  PdfForm(this.name, this.bbox, this.ops, {this.isMask = false});
   final String name;
   final Rect bbox;
   final String ops;
+
+  /// Usado como máscara: grupo isolado, com espaço de cor definido.
+  final bool isMask;
+}
+
+/// Uma máscara de transparência: o que [form] pinta define onde o conteúdo
+/// aparece, pela luminosidade (máscara do SVG) ou pelo alfa.
+class PdfSoftMask {
+  PdfSoftMask(this.name, this.form, {required this.luminosity});
+  final String name;
+  final String form;
+  final bool luminosity;
 }
 
 /// Recursos compartilhados entre as páginas: fontes, estados gráficos,
@@ -50,7 +63,20 @@ class PdfResources {
   final Map<String, Map<String, Object>> shadings = {};
   final List<PdfPendingImage> images = [];
   final List<PdfForm> forms = [];
+  final List<PdfSoftMask> softMasks = [];
   final Map<String, String> _graphicsStateNames = {};
+
+  /// Arquivos originais das imagens carregadas, para embutir os JPEG como
+  /// estão. As imagens são de quem as registrou (a lib não as descarta).
+  final List<(ui.Image, Uint8List)> encodedImages = [];
+
+  /// O arquivo de que [image] foi decodificada, se conhecido.
+  Uint8List? encodedOf(ui.Image image) {
+    for (final (source, bytes) in encodedImages) {
+      if (source.isCloneOf(image)) return bytes;
+    }
+    return null;
+  }
 
   /// Estado gráfico com opacidade (de preenchimento e de traço) e modo de
   /// mistura. O modo vai sempre, para que voltar ao normal também seja
@@ -88,9 +114,15 @@ class PdfResources {
     return name;
   }
 
-  String form(Rect bbox, String ops) {
+  String form(Rect bbox, String ops, {bool isMask = false}) {
     final name = 'Fm${forms.length + 1}';
-    forms.add(PdfForm(name, bbox, ops));
+    forms.add(PdfForm(name, bbox, ops, isMask: isMask));
+    return name;
+  }
+
+  String softMask(String form, {required bool luminosity}) {
+    final name = 'SM${softMasks.length + 1}';
+    softMasks.add(PdfSoftMask(name, form, luminosity: luminosity));
     return name;
   }
 }
@@ -283,6 +315,44 @@ class PdfCanvas implements Canvas {
     _ops.write('q /$gs gs /$form Do Q\n');
   }
 
+  /// Pinta [paint] num formulário à parte e devolve o nome dele, ou null se
+  /// nada foi pintado.
+  String? _capture(void Function() paint, {required bool isMask}) {
+    final bbox = getLocalClipBounds();
+    final parent = _ops;
+    final state = _s;
+    final depth = _stack.length;
+    _ops = StringBuffer();
+    _s = state.copy()
+      ..emittedAlpha = 1
+      ..emittedBlend = 'Normal';
+    paint();
+    restoreToCount(depth + 1);
+    final content = _ops.toString();
+    _ops = parent;
+    _s = state;
+    if (content.trim().isEmpty || bbox.isEmpty) return null;
+    return resources.form(bbox, content, isMask: isMask);
+  }
+
+  /// Pinta [content] só onde [mask] deixa: pela luminosidade do que a
+  /// máscara pinta (como a `<mask>` do SVG) ou pelo alfa.
+  void drawMasked({
+    required void Function() content,
+    required void Function() mask,
+    bool luminosity = true,
+    double alpha = 1,
+    BlendMode blendMode = BlendMode.srcOver,
+  }) {
+    final maskForm = _capture(mask, isMask: true);
+    if (maskForm == null) return; // Máscara vazia: nada aparece.
+    final contentForm = _capture(content, isMask: false);
+    if (contentForm == null) return;
+    final sm = resources.softMask(maskForm, luminosity: luminosity);
+    final gs = resources.graphicsState(alpha.clamp(0.0, 1.0), _blendMode(blendMode, alpha));
+    _ops.write('q /$gs gs /$sm gs /$contentForm Do Q\n');
+  }
+
   void _concat(_Affine m) {
     _s.m = _s.m.times(m);
     _ops.write('${_n(m.a)} ${_n(m.b)} ${_n(m.c)} ${_n(m.d)} ${_n(m.e)} ${_n(m.f)} cm\n');
@@ -409,6 +479,12 @@ class PdfCanvas implements Canvas {
 
   String _rgb(Color c) => '${_n(c.r.clamp(0, 1))} ${_n(c.g.clamp(0, 1))} ${_n(c.b.clamp(0, 1))}';
 
+  /// Diferença entre o limite da junta e o que o getter devolve: o do
+  /// Flutter 3.47 devolve o valor guardado, que é o limite menos 4 (o padrão).
+  static final double _miterOffset = 4 - Paint().strokeMiterLimit;
+
+  static double _miterLimit(Paint p) => p.strokeMiterLimit + _miterOffset;
+
   static Paint _copy(Paint p, PaintingStyle style) => Paint()
     ..color = p.color
     ..blendMode = p.blendMode
@@ -416,7 +492,7 @@ class PdfCanvas implements Canvas {
     ..strokeWidth = p.strokeWidth
     ..strokeCap = p.strokeCap
     ..strokeJoin = p.strokeJoin
-    ..strokeMiterLimit = p.strokeMiterLimit
+    ..strokeMiterLimit = _miterLimit(p)
     ..shader = p.shader
     ..maskFilter = p.maskFilter
     ..colorFilter = p.colorFilter
@@ -427,7 +503,20 @@ class PdfCanvas implements Canvas {
 
   /// Desenha uma forma. [path] escreve o caminho em PDF; [draw] desenha a
   /// mesma forma num `Canvas` de verdade, para quando é preciso rasterizar.
-  void _shape(Paint paint, Rect bounds, void Function() path, void Function(Canvas c) draw, {bool evenOdd = false}) {
+  ///
+  /// [shading] é o gradiente da tinta, quando quem pinta o conhece; senão,
+  /// vale o [pendingGradient].
+  void _shape(
+    Paint paint,
+    Rect bounds,
+    void Function() path,
+    void Function(Canvas c) draw, {
+    bool evenOdd = false,
+    PdfShading? shading,
+  }) {
+    // Cor transparente não pinta nada, e o Ghostscript pinta de preto uma
+    // forma de alfa 0. Um filtro de cor poderia torná-la visível.
+    if (paint.color.a == 0 && paint.colorFilter == null && !paint.invertColors && paint.imageFilter == null) return;
     final stroke = paint.style == PaintingStyle.stroke;
     final outset = stroke ? paint.strokeWidth * 2 + 1 : 1.0;
     final blend = _blendMode(paint.blendMode, paint.color.a);
@@ -446,14 +535,24 @@ class PdfCanvas implements Canvas {
       }
       final hint = pendingGradient;
       pendingGradient = null;
-      final shading = hint == null ? null : PdfShading.from(hint);
+      shading ??= hint == null ? null : PdfShading.from(hint);
       save();
       path();
       _clipCurrentPath(bounds, evenOdd: evenOdd);
       if (shading != null) {
         _graphicsState(shading.alpha * paint.color.a, blend);
-        if (shading.transform != null) transform(shading.transform!);
-        _ops.write('/${resources.shading(shading.dict)} sh\n');
+        final t = shading.transform;
+        final cm = t == null ? '' : '${_n(t[0])} ${_n(t[1])} ${_n(t[4])} ${_n(t[5])} ${_n(t[12])} ${_n(t[13])} cm\n';
+        // O shading do PDF não tem alfa por cor: as opacidades vão num
+        // segundo gradiente, em cinza, usado como máscara.
+        if (shading.alphaDict case final alphaDict?) {
+          final area = bounds.intersect(getLocalClipBounds());
+          if (area.width > 0 && area.height > 0) {
+            final mask = resources.form(area, '$cm/${resources.shading(alphaDict)} sh\n', isMask: true);
+            _ops.write('/${resources.softMask(mask, luminosity: true)} gs\n');
+          }
+        }
+        _ops.write('$cm/${resources.shading(shading.dict)} sh\n');
       } else {
         // O interior vem do Flutter; a borda continua sendo o caminho vetorial.
         _raster(
@@ -473,7 +572,7 @@ class PdfCanvas implements Canvas {
     if (stroke) {
       _ops.write(
         '${_rgb(paint.color)} RG ${_n(paint.strokeWidth)} w '
-        '${paint.strokeCap.index} J ${paint.strokeJoin.index} j ${_n(paint.strokeMiterLimit)} M\n',
+        '${paint.strokeCap.index} J ${paint.strokeJoin.index} j ${_n(math.max(1, _miterLimit(paint)))} M\n',
       );
       op = 'S';
     } else {
@@ -543,7 +642,9 @@ class PdfCanvas implements Canvas {
 
   static const _k = 0.5522847498;
 
-  void _rrectPath(RRect r) {
+  void _rrectPath(RRect rrect) {
+    // Raios que não cabem no lado encolhem juntos, como o Flutter faz.
+    final r = rrect.scaleRadii();
     final tl = r.tlRadius, tr = r.trRadius, br = r.brRadius, bl = r.blRadius;
     _m(r.left + tl.x, r.top);
     _l(r.right - tr.x, r.top);
@@ -731,6 +832,42 @@ class PdfCanvas implements Canvas {
       (c) => c.drawPath(path, paint),
       evenOdd: path.fillType == PathFillType.evenOdd,
     );
+  }
+
+  /// Como [drawPath], com as curvas exatas. [shading] é o gradiente que
+  /// corresponde ao shader de [paint].
+  void drawVectorPath(PdfPath path, Paint paint, {PdfShading? shading}) {
+    if (path.segments.isEmpty) return;
+    _shape(
+      paint,
+      path.bounds,
+      () => _vectorPath(path),
+      (c) => c.drawPath(path.flutter, paint),
+      evenOdd: path.evenOdd,
+      shading: shading,
+    );
+  }
+
+  /// Como [clipPath], com as curvas exatas.
+  void clipVectorPath(PdfPath path) {
+    if (path.segments.isEmpty) {
+      // Recorte vazio: nada aparece.
+      _rect(Rect.zero);
+      _ops.write('W n\n');
+      _s.clip = Rect.zero;
+      return;
+    }
+    _vectorPath(path);
+    _clipCurrentPath(path.bounds, evenOdd: path.evenOdd);
+  }
+
+  void _vectorPath(PdfPath path) {
+    for (final (op, points) in path.segments) {
+      for (final p in points) {
+        _ops.write('${_n(p)} ');
+      }
+      _ops.write('$op\n');
+    }
   }
 
   @override
@@ -987,8 +1124,19 @@ class PdfCanvas implements Canvas {
 
   // ---------------------------------------------------------------- sem tradução
 
+  /// Área do render object que está pintando, no espaço local dele. O
+  /// `Picture` não diz o próprio tamanho.
+  Rect? pictureBounds;
+
+  /// Um `Picture` é opaco: os comandos dele não podem ser lidos, e o trecho é
+  /// rasterizado. O SVG do `flutter_svg` não passa por aqui (o
+  /// `PdfPaintingContext` o pinta em vetor).
   @override
-  void drawPicture(ui.Picture picture) => log.add('drawPicture ignorado (Picture é opaco)');
+  void drawPicture(ui.Picture picture) => _raster(
+    pictureBounds ?? getLocalClipBounds(),
+    (c) => c.drawPicture(picture),
+    reason: 'Picture (drawPicture) rasterizado',
+  );
 
   @override
   void drawVertices(ui.Vertices vertices, BlendMode blendMode, Paint paint) => log.add('drawVertices ignorado');

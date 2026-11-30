@@ -30,10 +30,11 @@ final bytes = await PdfDocument(
 - O texto sai como texto real, copiável, com as quebras de linha, o alinhamento e o espaçamento da tela, e as fontes vão em subset (só os glifos usados). Peso, itálico e negrito sintéticos, sublinhado e afins, fundo, sombra, reticências, `WidgetSpan` e `Icon` (em vetor) funcionam. Caractere que a família não tem sai na `fontFamilyFallback` ou em outra fonte registrada que o tenha.
 - Os metadados (`title`, `author`, `subject`, `keywords`, `creator`, `creationDate`) aparecem nas propriedades do arquivo. `PdfPageFormat` tem A3, A4, A5, Carta e Legal, `.landscape`, `.portrait` e `PdfPageFormat.millimeters(largura, altura)`; cada `MultiPage` pode ter o seu.
 - Com a mesma `creationDate`, o mesmo documento gera sempre os mesmos bytes.
-- Gradientes lineares e radiais, opacidade (como grupo, igual à camada do Flutter), modos de mistura, recortes e transformações saem em vetor. Sombras, desfoques, filtros de cor e gradientes de varredura saem como imagem só naquele trecho.
+- Gradientes lineares e radiais, opacidade (como grupo, igual à camada do Flutter), modos de mistura, recortes e transformações saem em vetor. Gradiente que termina transparente também. Sombras, desfoques, filtros de cor e gradientes de varredura saem como imagem só naquele trecho.
+- Imagens (`Image`, `DecorationImage`), SVG (`SvgPicture`) e QR (`QrImageView`) entram como na tela: a lib espera carregarem antes de pintar, e também os `FutureBuilder`, por até `loadTimeout`. JPEG vai para o arquivo sem recomprimir. SVG e QR saem em vetor. A lib não depende do `flutter_svg`: reconhece o widget dele, na versão que o app usar.
 - `buildWithReport()` devolve, além dos bytes, os tempos e os avisos: o que não saiu em vetor ou não saiu fiel ao Flutter, como uma sombra rasterizada. Em modo debug, `build()` escreve esses avisos no console.
 
-O que ainda falta (cabeçalho e rodapé por página, SVG, o tema do app dentro do PDF, a configuração da fonte chinesa nos apps) está nas etapas do plano.
+O que ainda falta (cabeçalho e rodapé por página, o tema do app dentro do PDF, a configuração da fonte chinesa nos apps) está nas etapas do plano.
 
 ## Desenvolvimento
 
@@ -53,6 +54,6 @@ benchmark/run_android.sh            # mede num aparelho Android conectado (insta
 | `lib/` | O pacote. API pública em `lib/lib_pdf.dart` |
 | `example/` | App de exemplo com um relatório no molde do relatório de NOx, também usado para medir |
 | `benchmark/` | Script de medida em aparelho |
-| `tool/` | Comparação visual dos PDFs com a pintura do Flutter (`visual_diff.py`) e subset de fontes para os testes (`subset_font.dart`) |
+| `tool/` | Comparação visual dos PDFs com a pintura do Flutter (`visual_diff.py`), subset de fontes (`subset_font.dart`) e imagens (`make_image_fixtures.py`) para os testes |
 | `docs/` | [Plano](docs/plano-de-desenvolvimento.md), [resultado da prova de conceito](docs/prova-de-conceito.md) e [linha de base](docs/linha-de-base.md) |
 | `poc/` | Prova de conceito da etapa 1, mantida só como referência |

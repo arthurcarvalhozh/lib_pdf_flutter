@@ -3,7 +3,7 @@
 > **O que é:** a análise de como o `package:pdf` (com o `package:printing`) é usado hoje nos dois apps e o plano, dividido em etapas, para escrever uma lib de PDF nossa que o substitua
 > **Para que serve:** alinhar a abordagem, a ordem de trabalho e as decisões em aberto antes de escrever código, e acompanhar o andamento etapa por etapa
 > **Quando consultar:** antes de começar cada etapa (seção 7), e sempre que uma pergunta da seção 11 for respondida
-> **Status:** 27/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2, 3, 4 e 5 concluídas; a próxima é a 6 (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
+> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2, 3, 4, 5 e 6 concluídas (a 6 ainda sem o CI, que roda no push); a próxima é a 7 (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
 
 ## 1. Contexto
 
@@ -307,7 +307,7 @@ Cada etapa termina com testes e com um PDF de exemplo conferido em quatro leitor
 | 3 | Escritor PDF | — | concluída em 27/11/2026; o `qpdf --check` passou no CI. Acrobat e Android pendentes de conferência (seção 7.5) |
 | 4 | Canvas PDF | P G | concluída em 27/11/2026: os 7 casos visuais batem com a pintura do Flutter no Poppler, no Ghostscript e no PDFium (seção 7.6) |
 | 5 | Texto e fontes | P S | concluída em 27/11/2026: texto real em subset, fallback por caractere, fontes do pubspec, ícones e CJK em CFF; casos de texto batem com o Flutter nos três leitores (seção 7.7). Fonte do chinês: TrueType dentro do app (pergunta 5) |
-| 6 | Imagens, SVG e QR | P | não iniciada |
+| 6 | Imagens, SVG e QR | P | concluída em 30/11/2026: SVG e QR em vetor, JPEG sem decodificar, espera do carregamento; os SVGs e logos dos dois apps batem com o Flutter (seção 7.8). Falta o CI, que roda no push |
 | 7 | Paginação | P S | não iniciada |
 | 8 | Cobertura de widgets | P S | não iniciada |
 | 9 | Gráficos nativos | G | não iniciada |
@@ -383,11 +383,11 @@ Cada etapa termina com testes e com um PDF de exemplo conferido em quatro leitor
 - [x] Transformação, recorte (inclusive por diferença), `save`/`restore`/`saveLayer`, e `getLocalClipBounds` que acompanha recorte e transformação.
 - [x] Camadas do Flutter: opacidade, recorte e transformação viram operadores; filtro de cor (`ColorFiltered`), máscara de shader (`ShaderMask`) e filtro de imagem (`ImageFiltered`) rasterizam só a subárvore, pelo próprio Flutter.
 - [x] Sombra de elevação (`drawShadow`, de `Card`, `Material` e `PhysicalModel`) e desfoque (`BoxShadow`) rasterizados só em volta da forma.
-- [x] O que não tem equivalente sai como imagem só naquele trecho, com aviso: gradiente de varredura, cores com opacidades diferentes, shader pintado por painter (a borda continua vetorial, recortando a imagem), traço com shader, imagem com filtro de cor.
+- [x] O que não tem equivalente sai como imagem só naquele trecho, com aviso: gradiente de varredura, ~~cores com opacidades diferentes~~ (em vetor desde a etapa 6), shader pintado por painter (a borda continua vetorial, recortando a imagem), traço com shader, imagem com filtro de cor.
 - [x] Imagens: `drawImage`, `drawImageRect`, `drawImageNine` (nove partes), `drawAtlas`, opacidade da tinta e suavização conforme o `filterQuality`.
 - [x] Correção: o `RenderImage` descarta a imagem dele quando a árvore é desmontada, antes de a lib ler os pixels. Um `Image.asset` (como o logo dos relatórios) quebraria a geração; a lib agora guarda um clone do handle.
 
-Sem tradução, com aviso: `drawVertices`, `drawPicture` (etapa 6, SVG), `BackdropFilter` (precisa do que está atrás) e `saveLayer` com filtro.
+Sem tradução, com aviso: `drawVertices`, `drawPicture` (rasterizado desde a etapa 6), `BackdropFilter` (precisa do que está atrás) e `saveLayer` com filtro.
 
 **Pronto quando:** um teste que pinta cada comando gera um PDF que, conferido nos três leitores, bate com a mesma pintura na tela.
 
@@ -422,12 +422,21 @@ No tablet (SM-X133), a fonte que o Flutter usa para chinês é a do sistema, `SE
 
 **Objetivo:** o que o relatório mostra além de texto e formas.
 
-- [ ] `Image.asset`, `Image.memory`, `Image.file`, com espera do carregamento antes de pintar.
-- [ ] JPEG sem decodificar; demais formatos pelos pixels comprimidos.
-- [ ] `SvgPicture` (`flutter_svg`) em vetor. Atenção: o `flutter_svg` pinta com `drawPicture`, que é opaco (visto na prova de conceito).
-- [ ] `QrImageView` (`qr_flutter`) em vetor.
+- [x] `Image.asset`, `Image.memory`, `Image.file`, com espera do carregamento antes de pintar. Vale também para `DecorationImage`, `SvgPicture` e `FutureBuilder`, inclusive dentro de `LayoutBuilder`. `frameBuilder` e `FadeInImage` saem já prontos, sem a transição. O que não carrega em `loadTimeout` (15 s) ou dá erro fica de fora, com aviso. `Image.asset` usa a variante de maior resolução (3.0x).
+- [x] JPEG sem decodificar (`DCTDecode`), inclusive com rotação no EXIF, que o Flutter aplica e o leitor de PDF não: a lib desenha o arquivo girado. CMYK e perfil de cor diferente do sRGB vão pelos pixels, para as cores não mudarem. Imagem da rede e `cacheWidth` também vão pelos pixels.
+- [x] Demais formatos pelos pixels comprimidos sem perda: cinza, indexada (até 256 cores) ou RGB, com os filtros de linha do PNG quando compensam, e transparência como `SMask`. Imagem grande é comprimida em outra isolate, para não travar a tela.
+- [x] `SvgPicture` (`flutter_svg`) em vetor, **sem a lib depender do pacote**. O `flutter_svg` pinta com `drawPicture`, que é opaco, mas o widget dele sabe devolver os bytes compilados (formato binário do `vector_graphics`): a lib pede os bytes por chamada dinâmica e os lê. Saem em vetor: caminhos com as curvas exatas, traços, gradientes (com transparência), recorte, máscara, opacidade de grupo, texto real, imagens embutidas e o filtro de cor do widget. O que não tem tradução (`pattern`, texto com contorno, filtro numa camada) é rasterizado inteiro, com aviso.
+- [x] `QrImageView` (`qr_flutter`) em vetor, inclusive com imagem no meio.
+- [x] Gradiente com opacidades diferentes passou a sair em vetor, com máscara de transparência, também nas decorações (antes rasterizava).
+- [x] `drawPicture` de outros pacotes é rasterizado na área do widget, com aviso (antes era ignorado).
 
 **Pronto quando:** o cabeçalho do diagnox (logo do diagnox, logo do cliente e QR) sai igual ao de hoje, com o QR nítido em qualquer zoom.
+
+**Conferido em 30/11/2026:** `test/image_visual_test.dart` pinta sete casos (JPEG nas oito orientações, PNG, SVG, SVG com filtro de cor, SVG rasterizado, QR e um cabeçalho), no máximo 0,14 % de pixels diferentes. Com os arquivos reais, que não vão para este repositório (é público), os 25 SVGs dos dois apps e um cabeçalho com o logo do diagnox, um logo e o QR deram 0,000 % no Poppler e no Ghostscript, com o `flutter_svg` 2.1.0 e o `vector_graphics` 1.1.18 (as versões travadas nos apps) e com o 2.5.1. Tirando os traços de propósito, a comparação acusa até 16 %. O QR rasterizado a 150, 300 e 600 dpi bate módulo a módulo com a matriz codificada. O PDFium (Chrome) mostra os casos iguais a olho. Os 97 PDFs dos testes passam no Ghostscript estrito e no Poppler. Não foi feito: abrir no Acrobat e no Android (etapa 10), ler o QR com um leitor e medir no tablet.
+
+A conferência em AOT (app Linux em modo profile com `--obfuscate`) achou um erro que os testes não pegam, porque rodam em debug: `Image.debugDisposed` lança exceção fora do debug e quebraria todo PDF com imagem. Corrigido, com um teste que barra membros só de debug, mas o CI continua sem rodar a lib em AOT.
+
+O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit` devolve o valor menos 4 (todo canto vivo de traço saía chanfrado), raio de `RRect` maior que metade do lado não encolhia, e forma de alfa 0 saía preta no Ghostscript.
 
 ### 7.9 Etapa 7: paginação
 
@@ -518,7 +527,8 @@ lib_pdf/
       document/           escritor PDF: objetos, xref, compressão
       canvas/             tradução dos comandos de desenho para PDF
       text/               fontes, subset, texto real
-      image/              imagens e rasterização de subárvore
+      image/              imagens: JPEG como está, pixels comprimidos
+      vector/             leitura e pintura de SVG (formato do vector_graphics)
       render/             montagem e layout fora da tela
       pagination/         pontos de quebra, páginas, cabeçalho e rodapé
       widgets/            PdfDocument, Page, MultiPage, PageBreak, KeepTogether
@@ -550,7 +560,7 @@ lib_pdf/
 ## 11. Perguntas em aberto
 
 1. ~~**Abordagem:** você confirma a abordagem B (seção 4.2), com a etapa 1 decidindo se ela se sustenta?~~ **Respondida em 27/11/2026:** sim, abordagem B.
-2. **Dependências:** a lib pode depender de outros pacotes (por exemplo `share_plus` e `path_provider` para compartilhar), ou deve depender só do Flutter?
+2. ~~**Dependências:** a lib pode depender de outros pacotes (por exemplo `share_plus` e `path_provider` para compartilhar), ou deve depender só do Flutter?~~ **Respondida em 30/11/2026:** ao máximo só o Flutter; o `flutter_svg` pode entrar se não houver outro jeito. Não foi preciso: ele e o `qr_flutter` são só `dev_dependencies`, para os testes.
 3. **Gráficos:** além de linha, quais tipos são necessários (barra, pizza, gauge)? O visual no papel deve ser igual ao da tela (card colorido, linha branca) ou próprio para papel (fundo branco)?
 4. ~~**Preview, salvar e compartilhar:** ficam na lib ou em cada app?~~ **Respondida em 27/11/2026:** o visualizador fica como está hoje, em cada app (`PdfPreview` do `printing`); a lib não tem preview próprio.
 5. ~~**Fontes:** quais famílias os PDFs vão usar? De onde vem a fonte para chinês?~~ **Respondida em 27/11/2026:** opção (b) abaixo, uma fonte chinesa TrueType dentro de cada app, declarada no `pubspec.yaml` e usada como `fontFamilyFallback` no tema, para a tela e o PDF usarem a mesma fonte. A escolha da fonte (Noto Sans SC estática ou Droid Sans Fallback) e a configuração nos apps entram na migração (etapas 11 e 12).

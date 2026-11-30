@@ -74,6 +74,11 @@ Future<List<int>> _reference(WidgetTester tester, Size size, Widget child) async
       ),
     ),
   );
+  // Imagens, SVGs e FutureBuilders chegam depois do primeiro quadro.
+  for (var i = 0; i < 6; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+  }
   final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
   return (await tester.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: visualRatio);

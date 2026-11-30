@@ -55,7 +55,20 @@ class PdfInspector {
   /// Tudo o que é desenhado: páginas e grupos.
   String get allContents => [...pageContents, ...formContents].join('\n');
 
-  int get imageCount => objects.values.where((d) => d.contains('/Subtype /Image') && d.contains('/DeviceRGB')).length;
+  /// Imagens que aparecem na página, sem contar as máscaras delas.
+  int get imageCount => images.length;
+
+  /// Dicionário de cada imagem, sem as máscaras.
+  Map<int, String> get images {
+    final masks = {
+      for (final d in objects.values)
+        for (final m in RegExp(r'/SMask (\d+) 0 R').allMatches(d)) int.parse(m.group(1)!),
+    };
+    return {
+      for (final e in objects.entries)
+        if (e.value.contains('/Subtype /Image') && !masks.contains(e.key)) e.key: e.value,
+    };
+  }
 
   /// Textos mapeados no `ToUnicode` das fontes, para conferir que um
   /// caractere pode ser copiado do PDF.

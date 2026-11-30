@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart';
 import '../canvas/pdf_canvas.dart';
 import '../canvas/pdf_shading.dart';
 import '../text/pdf_text.dart';
+import '../vector/vector_graphic_painter.dart';
 
 /// Pinta a árvore de render objects do Flutter no [PdfCanvas], sem criar
 /// camadas de composição.
@@ -19,7 +20,12 @@ import '../text/pdf_text.dart';
 /// equivalente (filtro de cor, máscara de shader, filtro de imagem) são
 /// pintadas pelo próprio Flutter só naquele trecho e entram como imagem.
 class PdfPaintingContext extends PaintingContext {
-  PdfPaintingContext(this._canvas, this._paragraphs, this._log, Rect bounds) : super(ContainerLayer(), bounds);
+  PdfPaintingContext(this._canvas, this._paragraphs, this._log, Rect bounds, {this.vectorGraphics = const {}})
+    : super(ContainerLayer(), bounds);
+
+  /// Render objects que mostram um desenho vetorial (o SVG do `flutter_svg`),
+  /// pintado a partir dos comandos dele.
+  final Map<RenderObject, PdfVectorGraphic> vectorGraphics;
 
   final PdfCanvas _canvas;
   final PdfParagraphPainter _paragraphs;
@@ -78,9 +84,15 @@ class PdfPaintingContext extends PaintingContext {
       _paragraphs.paint(child, offset, _canvas, this);
       return;
     }
+    if (vectorGraphics[child] case final graphic?) {
+      VectorGraphicPainter(_canvas, _paragraphs, this, graphic).paint(offset);
+      return;
+    }
     final previousBounds = _currentBounds;
+    final previousPictureBounds = _canvas.pictureBounds;
     final previousOutset = _canvas.blurOutset;
     _currentBounds = child is RenderBox ? offset & child.size : child.paintBounds.shift(offset);
+    _canvas.pictureBounds = _currentBounds;
     try {
       if (child.isRepaintBoundary) {
         _paintRepaintBoundary(child, offset);
@@ -92,6 +104,7 @@ class PdfPaintingContext extends PaintingContext {
       _currentBounds = previousBounds;
       _canvas
         ..pendingGradient = null
+        ..pictureBounds = previousPictureBounds
         ..blurOutset = previousOutset;
     }
   }

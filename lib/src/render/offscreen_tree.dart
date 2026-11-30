@@ -2,6 +2,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import 'async_content.dart';
+
 /// Uma árvore de widgets montada e medida fora da tela.
 ///
 /// A lib cria a própria `RenderView`, `PipelineOwner` e `BuildOwner`, como o
@@ -9,6 +11,8 @@ import 'package:flutter/widgets.dart';
 /// layout, a árvore é pintada pelo `PdfPaintingContext`.
 class OffscreenTree {
   OffscreenTree._(this.root, this._pipelineOwner, this._buildOwner, this._focusManager, this._element);
+
+  static const _imageDensity = 3.0;
 
   /// Raiz do conteúdo, já medida.
   final RenderRepaintBoundary root;
@@ -20,7 +24,29 @@ class OffscreenTree {
   /// Monta [widget] com largura fixa [width] e altura livre.
   ///
   /// [mediaSize] é o tamanho que os widgets veem em `MediaQuery` (a página).
-  static Future<OffscreenTree> mount(Widget widget, {required double width, required Size mediaSize}) async {
+  ///
+  /// Só volta depois que [content] carregou as imagens e os desenhos.
+  static Future<OffscreenTree> mount(
+    Widget widget, {
+    required double width,
+    required Size mediaSize,
+    required PdfAsyncContent content,
+  }) async {
+    content.needsRemount = false;
+    final tree = await _mount(widget, width: width, mediaSize: mediaSize, content: content);
+    if (!content.needsRemount) return tree;
+    // A árvore antiga só sai depois: ela mantém vivo o que já carregou.
+    final again = await _mount(widget, width: width, mediaSize: mediaSize, content: content);
+    tree.dispose();
+    return again;
+  }
+
+  static Future<OffscreenTree> _mount(
+    Widget widget, {
+    required double width,
+    required Size mediaSize,
+    required PdfAsyncContent content,
+  }) async {
     final dispatcher = WidgetsBinding.instance.platformDispatcher;
     final view = dispatcher.implicitView ?? dispatcher.views.first;
     final boundary = RenderRepaintBoundary();
@@ -35,7 +61,9 @@ class OffscreenTree {
     final focusManager = FocusManager();
     final buildOwner = BuildOwner(focusManager: focusManager);
     final wrapped = MediaQuery(
-      data: MediaQueryData(size: mediaSize),
+      // A densidade escolhe a variante das imagens (2.0x, 3.0x): no papel,
+      // a de maior resolução.
+      data: MediaQueryData(size: mediaSize, devicePixelRatio: _imageDensity),
       child: Directionality(textDirection: TextDirection.ltr, child: widget),
     );
     final element = RenderObjectToWidgetAdapter<RenderBox>(
@@ -44,20 +72,29 @@ class OffscreenTree {
     ).attachToRenderTree(buildOwner);
     final tree = OffscreenTree._(boundary, pipelineOwner, buildOwner, focusManager, element);
     tree._pump();
-    // Imagens e outros carregamentos assíncronos marcam a árvore como suja
-    // depois do primeiro build.
-    for (var i = 0; i < 3; i++) {
-      await Future<void>.delayed(Duration.zero);
-      tree._pump();
-    }
+    await content.settle(element, tree._pump);
     pipelineOwner.flushCompositingBits();
     return tree;
   }
 
   void _pump() {
+    _runLayoutCallbacks(root);
     _buildOwner.buildScope(_element);
     _buildOwner.finalizeTree();
     _pipelineOwner.flushLayout();
+  }
+
+  /// Um `setState` abaixo de um `LayoutBuilder` só vale quando ele refaz o
+  /// layout, e o Flutter adia isso para o próximo quadro da tela. Fora da tela
+  /// não há quadro: pede o callback aqui (sem mudança, ele não reconstrói
+  /// nada).
+  static void _runLayoutCallbacks(RenderObject root) {
+    void visit(RenderObject child) {
+      if (child is RenderObjectWithLayoutCallbackMixin) child.scheduleLayoutCallback();
+      child.visitChildren(visit);
+    }
+
+    root.visitChildren(visit);
   }
 
   /// Desmonta a árvore, descartando States, controllers e tickers.
