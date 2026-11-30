@@ -315,7 +315,7 @@ Cada etapa termina com testes e com um PDF de exemplo conferido em quatro leitor
 | 9 | Gráficos nativos | G | concluída em 30/11/2026, com o visual aprovado pelo usuário no mesmo dia (seção 7.11) |
 | 10 | Ligação com o visualizador atual | S | conferida em 30/11/2026 numa cópia dos visualizadores; a troca nos serviços dos apps fica para as etapas 11 e 12 (seção 7.12) |
 | 11 | Migração do diagnox | P S G | em andamento: NOx testado no app pelo usuário em 30/11/2026 ("ficou bom"); as alterações de teste foram descartadas por ele, e nada foi commitado no diagnox (seção 7.13) |
-| 12 | Migração do valvulas | P S G | em andamento: EBS testado pelo usuário no tablet em 30/11/2026, numa branch do valvulas já apagada, sem commit; falta a migração para valer (seção 7.14) |
+| 12 | Migração do valvulas | P S G | em andamento: EBS testado e aprovado pelo usuário no tablet em 30/11/2026, fora a cor, numa branch do valvulas já apagada, sem commit; falta a migração para valer (seção 7.14) |
 | 13 | Retirada do `pdf` e guia de uso | S | não iniciada |
 
 ### 7.2 Etapa 0: linha de base
@@ -569,7 +569,7 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 
 **Objetivo:** o relatório genérico na lib nova, sem captura nem fatiamento.
 
-- [ ] EBS: escrito, conferido no computador e instalado no tablet para o usuário testar. A branch de teste foi apagada a pedido dele; falta a migração para valer.
+- [ ] EBS: escrito, conferido no computador e aprovado pelo usuário no tablet, fora a cor (pergunta 3). A branch de teste foi apagada a pedido dele; falta a migração para valer.
 - [ ] ECA: continua no serviço de hoje.
 - [ ] Remover a captura por card, o fatiamento, o `package:image` do fluxo e o fallback `pw.Chart`.
 - [ ] Comparar tempo, tamanho e linhas de código com a linha de base.
@@ -583,7 +583,7 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 - Mesmos dados inventados (4 gráficos de 110 amostras): de 376,7 KB (fotos como em debug) ou 199,4 KB (como em release) para 68,9 KB. Só o logo é imagem, e em 432 ppp em vez de 1.218.
 - Sem os limites de hoje (24 testes, 40 parâmetros, 240 e 700 caracteres, 36 gráficos).
 - 42 casos gerados nas duas versões: fora o chinês, que não dá para comparar, e o aviso do limite de testes, nenhuma palavra falta. Dois casos que hoje dão erro agora geram: 70 parâmetros num teste e 60 informações do sistema.
-- Defeito do relatório de hoje: a altura da linha é estimada e limitada, e o texto que não cabe é cortado sem aviso. De 650 caracteres em Observações, saem 461.
+- Defeito do relatório de hoje: a altura da linha é estimada e limitada, e o texto que não cabe é cortado sem aviso. De 650 caracteres em Observações, saem 461. Por decisão do usuário, não se corrige no gerador de hoje: a migração resolve. O ECA usa o mesmo código e deve ter o mesmo defeito.
 - Os 1.392 testes do valvulas passam, a análise está limpa, e o app compila em AOT com `--obfuscate`.
 - Não medido: o tempo no tablet (a linha de base é 7,1 s, dos quais 4,3 s das fotos, que deixam de existir).
 
