@@ -26,9 +26,13 @@ const _warnings = {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const SizedBox());
+  runApp(_app);
   final problems = <String>[];
   try {
+    // O runApp monta a árvore num Timer; não há janela, nem quadro a esperar.
+    while (_screen.currentContext == null) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
     if (kDebugMode) problems.add('o app foi compilado em debug: a conferência não vale');
     final result = await PdfDocument(
       title: 'AOT',
@@ -52,6 +56,9 @@ Future<void> main() async {
     // A capa, as duas da tabela longa e a do PageBreak.
     if (result.pageCount != 4) problems.add('${result.pageCount} páginas, esperadas 4');
     if (result.rasterizedTextCount != 0) problems.add('texto rasterizado');
+    problems
+      ..addAll(await _appProblems(_screen.currentContext!))
+      ..addAll(await _errorProblems());
   } on Object catch (e, stack) {
     problems.add('$e\n$stack');
   }
@@ -61,6 +68,111 @@ Future<void> main() async {
   if (problems.isEmpty) print('AOT_OK');
   await stdout.flush();
   exit(problems.isEmpty ? 0 : 1);
+}
+
+final _screen = GlobalKey();
+
+final _app = MaterialApp(
+  theme: ThemeData(fontFamily: 'Montserrat', primaryColor: const Color(0xFF123456)),
+  localizationsDelegates: const [
+    _TextsDelegate(),
+    DefaultMaterialLocalizations.delegate,
+    DefaultWidgetsLocalizations.delegate,
+  ],
+  home: Scaffold(body: Text('tela', key: _screen)),
+);
+
+class _Texts {
+  const _Texts(this.title);
+
+  final String title;
+}
+
+class _TextsDelegate extends LocalizationsDelegate<_Texts> {
+  const _TextsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<_Texts> load(Locale locale) => SynchronousFuture(const _Texts('traduzido'));
+
+  @override
+  bool shouldReload(_TextsDelegate old) => false;
+}
+
+/// O que depende de classes privadas do Flutter, que o `--obfuscate` renomeia:
+/// tema e textos herdados da tela, a borda do `Card`, `Ink`, campo de texto,
+/// rolagem expandida e animação no estado final.
+Future<List<String>> _appProblems(BuildContext context) async {
+  final problems = <String>[];
+  final result = await PdfDocument(
+    context: context,
+    pages: [
+      MultiPage(
+        children: [
+          Builder(
+            builder: (c) {
+              final title = Localizations.of<_Texts>(c, _Texts)?.title;
+              if (title != 'traduzido') problems.add('os textos do app não chegaram: $title');
+              if (Theme.of(c).primaryColor != const Color(0xFF123456)) problems.add('o tema do app não chegou');
+              return Text('$title');
+            },
+          ),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(seconds: 9),
+            builder: (_, v, _) => Text('animação $v'),
+          ),
+          TextField(
+            controller: TextEditingController(text: 'campo de texto'),
+            decoration: const InputDecoration(labelText: 'Placa', border: OutlineInputBorder()),
+          ),
+          const ListTile(leading: Icon(Icons.speed), title: Text('Pressão'), subtitle: Text('10 bar')),
+          Ink(color: const Color(0xFFE3F2FD), child: const Text('tinta')),
+          Scrollbar(child: ListView(primary: true, children: [for (var i = 0; i < 60; i++) Text('item $i')])),
+          Card.outlined(child: Column(children: [for (var i = 0; i < 90; i++) Text('linha $i')])),
+        ],
+      ),
+    ],
+  ).buildWithReport();
+  final path = Platform.environment['AOT_OUT']!;
+  File(path.replaceFirst(RegExp(r'\.pdf$'), '_app.pdf')).writeAsBytesSync(result.bytes);
+  print('app: ${result.warnings}; imagens: ${result.imageCount}; páginas: ${result.pageCount}');
+  if (result.warnings.isNotEmpty) problems.add('avisos no documento do app: ${result.warnings}');
+  if (result.imageCount != 0) problems.add('${result.imageCount} imagens no documento do app, esperada nenhuma');
+  if (result.pageCount < 4) problems.add('o documento do app tem ${result.pageCount} páginas, esperadas 4 ou mais');
+  return problems;
+}
+
+class _Fails extends StatelessWidget {
+  const _Fails();
+
+  @override
+  Widget build(BuildContext context) => throw StateError('erro de propósito (esperado)');
+}
+
+/// Em release não há `assert`: o `Expanded` num MultiPage não falha, e o
+/// widget que lança vira uma caixa.
+Future<List<String>> _errorProblems() async {
+  final result = await PdfDocument(
+    textStyle: _style,
+    pages: [
+      MultiPage(
+        children: const [
+          _Fails(),
+          Expanded(child: Text('expandido')),
+          Text('depois'),
+        ],
+      ),
+    ],
+  ).buildWithReport();
+  print('erros: ${result.warnings}; páginas: ${result.pageCount}');
+  return [
+    if (result.pageCount != 1) 'o documento com erro tem ${result.pageCount} páginas, esperada 1',
+    if (result.warnings.length != 1 || !result.warnings.keys.single.startsWith('erro ao montar um widget'))
+      'avisos do documento com erro: ${result.warnings}',
+  ];
 }
 
 SvgPicture _svg(String source, {double width = 90, ColorFilter? filter}) =>

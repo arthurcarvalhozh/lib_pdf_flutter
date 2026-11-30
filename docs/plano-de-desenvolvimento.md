@@ -3,7 +3,7 @@
 > **O que é:** a análise de como o `package:pdf` (com o `package:printing`) é usado hoje nos dois apps e o plano, dividido em etapas, para escrever uma lib de PDF nossa que o substitua
 > **Para que serve:** alinhar a abordagem, a ordem de trabalho e as decisões em aberto antes de escrever código, e acompanhar o andamento etapa por etapa
 > **Quando consultar:** antes de começar cada etapa (seção 7), e sempre que uma pergunta da seção 11 for respondida
-> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2 a 7 concluídas; a próxima é a 8 (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
+> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2 a 8 concluídas; a próxima é a 9 (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
 
 ## 1. Contexto
 
@@ -310,8 +310,8 @@ Cada etapa termina com testes e com um PDF de exemplo conferido em quatro leitor
 | 4 | Canvas PDF | P G | concluída em 27/11/2026: os 7 casos visuais batem com a pintura do Flutter no Poppler, no Ghostscript e no PDFium (seção 7.6) |
 | 5 | Texto e fontes | P S | concluída em 27/11/2026: texto real em subset, fallback por caractere, fontes do pubspec, ícones e CJK em CFF; casos de texto batem com o Flutter nos três leitores (seção 7.7). Fonte do chinês: TrueType dentro do app (pergunta 5) |
 | 6 | Imagens, SVG e QR | P | concluída em 30/11/2026: SVG e QR em vetor, JPEG sem decodificar, espera do carregamento; os SVGs e logos dos dois apps batem com o Flutter (seção 7.8). CI verde em `d9282da` |
-| 7 | Paginação | P S | concluída em 30/11/2026: quebras em qualquer profundidade, cabeçalho de tabela repetido, cabeçalho e rodapé com número e total; a lista de ARLA de 30 etapas e os 100 parâmetros quebram certo (seção 7.9) |
-| 8 | Cobertura de widgets | P S | não iniciada |
+| 7 | Paginação | P S | concluída em 30/11/2026: quebras em qualquer profundidade, cabeçalho de tabela repetido, cabeçalho e rodapé com número e total; a lista de ARLA de 30 etapas e os 100 parâmetros quebram certo (seção 7.9). CI verde em `8fef0d6` |
+| 8 | Cobertura de widgets | P S | concluída em 30/11/2026: 167 linhas na tabela, uma por teste ([widgets-suportados.md](widgets-suportados.md)), nenhuma "não suportado"; tema, textos e idioma da tela dentro do PDF (seção 7.10) |
 | 9 | Gráficos nativos | G | não iniciada |
 | 10 | Ligação com o visualizador atual | S | não iniciada |
 | 11 | Migração do diagnox | P S G | não iniciada |
@@ -468,13 +468,24 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 
 **Objetivo:** fechar o pilar de personalização com uma lista verificada.
 
-- [ ] Levantar o catálogo de widgets usados nas telas de relatório dos dois apps (incluindo os componentes próprios do app).
-- [ ] Um teste por widget, comparando PDF e tela.
-- [ ] Publicar a tabela de suporte em `docs/widgets-suportados.md`: vetor, rasterizado ou não suportado, com a alternativa para cada caso.
-- [ ] Documentar como montar conteúdo que na tela é rolável.
-- [ ] Tema do app dentro do PDF: a árvore do PDF não enxerga o `Theme` do app, então `Card`, `Material`, `ListTile` e afins usam o tema padrão (fonte Roboto, cores padrão). Visto na etapa 4: o texto de um `Card` saiu na fonte padrão. Receber o tema no `PdfDocument` (ou herdá-lo do `BuildContext` de quem gera).
+- [x] Levantar o catálogo de widgets usados nas telas de relatório dos dois apps (incluindo os componentes próprios do app).
+- [x] Um teste por widget, comparando PDF e tela (`test/widgets_test.dart`, a partir de `test/support/widget_catalog.dart`).
+- [x] Publicar a tabela de suporte em [widgets-suportados.md](widgets-suportados.md), com a alternativa para cada caso. Um teste confere que ela é igual ao catálogo; `UPDATE_DOCS=1` a regenera.
+- [x] Documentar como montar conteúdo que na tela é rolável (no mesmo arquivo).
+- [x] Tema do app dentro do PDF (`context`, `theme`, `builder`): a árvore do PDF não enxerga o `Theme` do app, então `Card`, `Material`, `ListTile` e afins usam o tema padrão (fonte Roboto, cores padrão). Visto na etapa 4: o texto de um `Card` saiu na fonte padrão. O `PdfDocument` recebe o tema, ou o herda do `context` de quem gera, com os textos traduzidos e o idioma.
 
 **Pronto quando:** todo widget do catálogo está na tabela, e nenhum dos usados nos relatórios atuais está como "não suportado".
+
+**Conferido em 30/11/2026:**
+
+- 167 widgets, um teste cada: o PDF é comparado com a pintura do Flutter por pixel e por bloco de cor. Os 183 casos visuais passam (no pior, 0,21 % de pixels e 0,68 % de blocos).
+- Os componentes de verdade dos relatórios dos dois apps (cartões, campos, botão, gráficos de `fl_chart`, `BlocBuilder`) rodaram numa cópia particular, comparados com a tela no Poppler e no Ghostscript: batem nos dois, menos a grade de linhas de 1 px de um gráfico, que o Poppler desenha com outro alinhamento (1,5 % de blocos; 0,11 % no Ghostscript). Nenhum componente do app entra no repositório.
+- 451 testes passam, e o app em AOT também, com a parte nova desta etapa (`context`, campo de texto, rolagem, animação, erro num widget). Os 418 PDFs dos testes passam no Ghostscript estrito e no Poppler.
+- Achados no caminho, já corrigidos: todo texto saía até 1 pt fora do lugar na vertical (desde a etapa 5); o sublinhado saía alto; as sombras de elevação mudavam de tamanho com a tela; um `GlobalKey` da tela era tirado dela em silêncio (agora é erro).
+- Custo: o layout ficou de 1 a 26 ms mais caro por documento (tabela de 1.000 linhas: 168 → 191 ms); a pintura não mudou.
+
+**Limites:** sombra de elevação e desfoque viram imagem e custam caro: um relatório de 32 cartões com sombra levou 1,1 s e 133 KB, contra 0,16 s e 46 KB com as sombras desligadas (uma medida de cada, no computador, em debug). Se pesar no tablet, reaproveitar a mesma sombra fica para a etapa 11. Animação sem fim sai parada. Widget com rolagem horizontal não cresce. Não foi feito: abrir no Acrobat e no Android (etapa 10) e medir no tablet.
+
 
 ### 7.11 Etapa 9: gráficos nativos
 

@@ -11,7 +11,7 @@
 import 'package:lib_pdf/lib_pdf.dart';
 
 final bytes = await PdfDocument(
-  textStyle: const TextStyle(fontFamily: 'Montserrat', fontSize: 9, color: Colors.black),
+  context: context, // tema, textos traduzidos e idioma da tela
   title: 'Relatório',
   creator: 'diagnox 3.7.3',
   pages: [
@@ -33,7 +33,9 @@ final bytes = await PdfDocument(
 ).build();
 ```
 
-- Os `children` são widgets do Flutter: `Text`, `Table`, `Row`, `Container`, `ClipRRect`, `Opacity`, `CustomPaint`, gráficos do `fl_chart`, `QrImageView`...
+- Os `children` são widgets do Flutter: `Text`, `Table`, `Row`, `Container`, `ClipRRect`, `Opacity`, `CustomPaint`, gráficos do `fl_chart`, `QrImageView`... [O que cada um vira no PDF](docs/widgets-suportados.md).
+- Com `context`, o documento usa o tema e os textos da tela; `theme` troca o tema (um app escuro precisa de um claro) e `builder` envolve o conteúdo no que mais ele procure na árvore (`BlocProvider`, `Provider`).
+- O que na tela é rolável (`ListView`, `GridView`, `SingleChildScrollView`) fica da altura do conteúdo e quebra pelas páginas.
 - A lib quebra a página entre linhas de texto e de tabela, nunca no meio delas, e evita deixar uma linha de parágrafo sozinha ou um título longe do que ele apresenta (`keepTitles: false` desliga). O que não cabe numa página quebra em vez de dar erro; só um desenho ou uma imagem maior que a página é cortado, com aviso.
 - `KeepTogether` mantém um bloco na mesma página, `KeepWithNext` o mantém com o seguinte, `PageBreak` começa outra página e `RepeatOnEachPage` repete o cabeçalho de uma tabela ou seção enquanto ela continuar. `header` e `footer` recebem o número da página e o total. `SinglePage` é uma página avulsa (uma capa).
 - As fontes declaradas no `pubspec.yaml` do app são achadas sozinhas, pelo nome da família. `fonts: [PdfFont(...)]` é só para o que o app não declara (aceita TrueType, OpenType CFF e `.ttc`; `PdfFont.file` lê uma fonte do sistema). A fonte do PDF tem de ser a mesma que o Flutter usou para medir: se não for, a lib avisa.
@@ -44,7 +46,7 @@ final bytes = await PdfDocument(
 - Imagens (`Image`, `DecorationImage`), SVG (`SvgPicture`) e QR (`QrImageView`) entram como na tela: a lib espera carregarem antes de pintar, e também os `FutureBuilder`, por até `loadTimeout`. JPEG vai para o arquivo sem recomprimir. SVG e QR saem em vetor. A lib não depende do `flutter_svg`: reconhece o widget dele, na versão que o app usar.
 - `buildWithReport()` devolve, além dos bytes, os tempos e os avisos: o que não saiu em vetor ou não saiu fiel ao Flutter, como uma sombra rasterizada. Em modo debug, `build()` escreve esses avisos no console.
 
-O que ainda falta (o tema do app dentro do PDF, a configuração da fonte chinesa nos apps) está nas etapas do plano.
+O que ainda falta (gráficos nativos, a configuração da fonte chinesa nos apps) está nas etapas do plano.
 
 ## Desenvolvimento
 
@@ -66,5 +68,5 @@ benchmark/run_android.sh            # mede num aparelho Android conectado (insta
 | `example/` | App de exemplo com um relatório no molde do relatório de NOx, também usado para medir |
 | `benchmark/` | Script de medida em aparelho |
 | `tool/` | Comparação visual dos PDFs com a pintura do Flutter (`visual_diff.py`), subset de fontes (`subset_font.dart`) e imagens (`make_image_fixtures.py`) para os testes |
-| `docs/` | [Plano](docs/plano-de-desenvolvimento.md), [resultado da prova de conceito](docs/prova-de-conceito.md) e [linha de base](docs/linha-de-base.md) |
+| `docs/` | [Widgets suportados](docs/widgets-suportados.md), [plano](docs/plano-de-desenvolvimento.md), [resultado da prova de conceito](docs/prova-de-conceito.md) e [linha de base](docs/linha-de-base.md) |
 | `poc/` | Prova de conceito da etapa 1, mantida só como referência |

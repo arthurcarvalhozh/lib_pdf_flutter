@@ -30,7 +30,7 @@ class PdfErrorCollector {
       errors.add(details);
       onError?.call(details);
     };
-    ErrorWidget.builder = (details) => PdfErrorBox(kReleaseMode ? null : summary(details));
+    ErrorWidget.builder = (details) => PdfErrorBox(kDebugMode ? summary(details) : null);
     try {
       return body();
     } finally {

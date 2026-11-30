@@ -35,6 +35,18 @@
   `SinglePage`).
 - Desempenho: o que está fora da página não é mais calculado nem escrito. Uma
   tabela de 1.000 linhas (24 páginas) pinta em 0,3 s em vez de 7 s.
+- Cobertura de widgets (etapa 8): `context`, `theme` e `builder` no
+  `PdfDocument` (tema, textos traduzidos e idioma da tela dentro do PDF);
+  cerca de 170 widgets com um teste cada e a tabela em
+  `docs/widgets-suportados.md`; `TextField`, `ListTile`, `InkWell` e afins
+  funcionam; `ListView`, `GridView` e afins saem inteiros; animações implícitas
+  no estado final; erro num widget vira uma caixa, e o que impede a medida
+  lança `PdfBuildException`, inclusive usar no PDF o `GlobalKey` de um widget
+  que está na tela.
+- Correção: todo texto saía até 1 pt fora do lugar na vertical, e o
+  sublinhado um pouco alto. Sombras de elevação saíam do tamanho errado.
+- `tool/visual_diff.py` compara também a cor média por blocos: a tolerância por
+  pixel deixava passar deslocamentos pequenos e sombras de outro tamanho.
 - `tool/aot_check.sh` e job `aot` no CI: gera um PDF com a lib compilada em AOT.
   Os avisos de camada não dependem mais do nome da classe, que o `--obfuscate`
   troca.
