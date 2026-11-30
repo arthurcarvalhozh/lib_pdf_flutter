@@ -122,8 +122,6 @@ class PdfEnvironment {
   TextStyle _resolveStyle(BuildContext context) {
     final base = theme != null || _inherits
         ? (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).merge(textStyle)
-        : textStyle?.fontFamily != null
-        ? textStyle!
         : const TextStyle(fontSize: 10, color: Color(0xFF000000)).merge(textStyle);
     return base.fontFamily == null ? base.copyWith(fontFamily: fallbackFamily) : base;
   }

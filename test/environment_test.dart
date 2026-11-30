@@ -207,6 +207,25 @@ void main() {
       expect(style!.letterSpacing, Theme.of(context).textTheme.bodyMedium!.letterSpacing);
     });
 
+    testWidgets('sem tema, o textStyle só com a família mantém o padrão: 10, preto', (tester) async {
+      TextStyle? style;
+      final (_, pdf) = await buildDocument(
+        tester,
+        () => document(textStyle: const TextStyle(fontFamily: 'Montserrat'), [
+          Builder(
+            builder: (c) {
+              style = DefaultTextStyle.of(c).style;
+              return const Text('Olá');
+            },
+          ),
+        ]),
+      );
+      expect(style!.fontSize, 10);
+      expect(style!.color, const Color(0xFF000000));
+      expect(style!.fontFamily, 'Montserrat');
+      expect(pdf.pageContents.single, contains('0 0 0 rg /F1 10 Tf'));
+    });
+
     testWidgets('sem tema, o texto e o ícone são pretos', (tester) async {
       final (_, pdf) = await buildDocument(
         tester,

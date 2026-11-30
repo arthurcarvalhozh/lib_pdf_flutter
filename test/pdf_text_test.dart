@@ -4,6 +4,7 @@
 // text_visual_test.dart; aqui ficam as contas exatas.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import 'package:lib_pdf/lib_pdf.dart';
 import 'package:lib_pdf/src/text/truetype.dart';
 
 import 'support/build.dart';
+import 'support/pdf_words.dart';
 import 'support/test_fonts.dart';
 
 void main() {
@@ -168,6 +170,87 @@ void main() {
       expect(result.warnings.keys.single, contains('U+2605'));
     });
 
+    // Sem cor, o Flutter pinta de branco: no papel o texto sumiria.
+    group('o parágrafo que vira imagem e não diz a cor', () {
+      const style = TextStyle(fontFamily: 'Montserrat', fontSize: 20);
+      const black = Color(0xFF000000);
+      final cases = <String, Widget Function(TextStyle)>{
+        'simples': (s) => RichText(
+          text: TextSpan(text: '\u2605 Nota', style: s),
+        ),
+        'várias linhas, à direita': (s) => RichText(
+          textAlign: TextAlign.right,
+          text: TextSpan(text: '\u2605 uma nota comprida que passa de uma linha e quebra', style: s),
+        ),
+        'com um widget no meio': (s) => RichText(
+          text: TextSpan(
+            style: s,
+            children: const [
+              TextSpan(text: '\u2605 '),
+              WidgetSpan(
+                child: SizedBox(width: 30, height: 30, child: ColoredBox(color: Color(0xFF404040))),
+              ),
+              TextSpan(text: ' fim'),
+            ],
+          ),
+        ),
+        'cortado pela altura': (s) => SizedBox(
+          height: 12,
+          child: RichText(
+            text: TextSpan(text: '\u2605 gjpq', style: s),
+          ),
+        ),
+        'um trecho com cor própria': (s) => RichText(
+          text: TextSpan(
+            text: '\u2605 preto ',
+            style: s,
+            children: const [
+              TextSpan(
+                text: 'cinza',
+                style: TextStyle(color: Color(0xFFBBBBBB)),
+              ),
+            ],
+          ),
+        ),
+      };
+      for (final MapEntry(key: name, value: widget) in cases.entries) {
+        testWidgets('sai como o preto: $name', (tester) async {
+          if (!hasPdfToText) return markTestSkipped('poppler-utils não instalado');
+          Future<Uint8List> draw(TextStyle style) async {
+            final (result, _) = await buildPdf(tester, fonts, [
+              const SizedBox(height: 30),
+              Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(width: 200, child: widget(style)),
+              ),
+            ]);
+            expect(result.rasterizedTextCount, 1);
+            return _gray(result.bytes);
+          }
+
+          final drawn = await draw(style);
+          expect(drawn.reduce(min), lessThan(60));
+          expect(drawn, await draw(style.copyWith(color: black)));
+        });
+      }
+
+      testWidgets('o que tem cor ou foreground a mantém', (tester) async {
+        if (!hasPdfToText) return markTestSkipped('poppler-utils não instalado');
+        for (final own in [
+          style.copyWith(color: const Color(0xFFDDDDDD)),
+          style.copyWith(foreground: Paint()..color = const Color(0xFFDDDDDD)),
+        ]) {
+          final (result, _) = await buildPdf(tester, fonts, [
+            RichText(
+              text: TextSpan(text: '\u2605\u2605', style: own),
+            ),
+          ]);
+          expect(result.rasterizedTextCount, 1);
+          expect(_gray(result.bytes).reduce(min), inInclusiveRange(200, 235));
+        }
+      });
+    });
+
     testWidgets('família desconhecida: avisa e usa a padrão', (tester) async {
       final (result, pdf) = await buildPdf(tester, fonts, [
         const Text('Texto', style: TextStyle(fontFamily: 'Inexistente')),
@@ -322,5 +405,21 @@ class _FakeBundle extends CachingAssetBundle {
     final bytes = files[key];
     if (bytes == null) throw FlutterError('asset não encontrado: $key');
     return ByteData.sublistView(Uint8List.fromList(bytes));
+  }
+}
+
+/// Os tons (0 a 255) da primeira página de [pdf], vista no Poppler.
+Uint8List _gray(Uint8List pdf) {
+  final dir = Directory.systemTemp.createTempSync('lib_pdf');
+  try {
+    final file = File('${dir.path}/a.pdf')..writeAsBytesSync(pdf);
+    final run = Process.runSync('pdftoppm', ['-r', '72', '-gray', '-singlefile', file.path, '${dir.path}/a']);
+    expect(run.exitCode, 0, reason: '${run.stderr}');
+    final bytes = File('${dir.path}/a.pgm').readAsBytesSync();
+    // "P5\n<largura> <altura>\n255\n" e um byte por pixel.
+    final size = latin1.decode(bytes.sublist(3, 20)).split(RegExp(r'\s')).take(2).map(int.parse).toList();
+    return bytes.sublist(bytes.length - size[0] * size[1]);
+  } finally {
+    dir.deleteSync(recursive: true);
   }
 }

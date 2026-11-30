@@ -54,6 +54,9 @@
   começa por um papel branco opaco. Nos outros leitores nada muda, a não ser os
   modos de mistura aplicados direto sobre a página, que passam a se misturar com
   o branco.
+- Correção: `textStyle` só com a família da fonte perdia o padrão documentado
+  (tamanho 10, preto), e o texto sem cor que vira imagem saía branco sobre o
+  papel branco. Achado na integração do relatório de NOx do diagnox, em chinês.
 - `tool/android_check.sh`: desenha os PDFs dos testes num aparelho Android com o
   `Printing.raster` e compara com a pintura do Flutter, o Poppler e o Ghostscript.
 - `tool/visual_diff.py` compara também a cor média por blocos: a tolerância por

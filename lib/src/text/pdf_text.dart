@@ -348,8 +348,6 @@ class PdfParagraphPainter {
   }
 
   void _paint(RenderParagraph p, TextPainter tp, Offset offset, PdfCanvas canvas, PaintingContext context) {
-    final constraints = p.constraints;
-    final widthMatters = p.softWrap || p.overflow == TextOverflow.ellipsis;
     final placeholders = <PlaceholderDimensions>[];
     p.visitChildren((child) {
       final box = child as RenderBox;
@@ -369,13 +367,13 @@ class PdfParagraphPainter {
       );
     });
     if (placeholders.isNotEmpty) tp.setPlaceholderDimensions(placeholders);
-    tp.layout(minWidth: constraints.minWidth, maxWidth: widthMatters ? constraints.maxWidth : double.infinity);
+    _layoutLike(p, tp);
 
     final (glyphs, missing, truncated) = _layOut(p.text, tp);
     if (missing.isNotEmpty) {
       final sample = (missing.toList()..sort()).take(3).map((c) => 'U+${c.toRadixString(16).toUpperCase()}').join(', ');
       log.add('texto com caractere sem fonte embutível ($sample) rasterizado');
-      _rasterize(p, offset, canvas);
+      _rasterize(p, tp, offset, canvas);
       return;
     }
 
@@ -395,6 +393,11 @@ class PdfParagraphPainter {
 
     if (clip) canvas.restore();
     p.paintInlineChildren(context, offset);
+  }
+
+  static void _layoutLike(RenderParagraph p, TextPainter tp) {
+    final widthMatters = p.softWrap || p.overflow == TextOverflow.ellipsis;
+    tp.layout(minWidth: p.constraints.minWidth, maxWidth: widthMatters ? p.constraints.maxWidth : double.infinity);
   }
 
   /// Deixa só as linhas que são desta página. O parágrafo que passa de uma
@@ -782,12 +785,17 @@ class PdfParagraphPainter {
   /// Pinta o parágrafo pelo próprio Flutter e põe como imagem: o caminho
   /// para caracteres que nenhuma fonte embutível tem (ícones de fonte CFF,
   /// escritas sem fonte registrada).
-  void _rasterize(RenderParagraph p, Offset offset, PdfCanvas canvas) {
+  void _rasterize(RenderParagraph p, TextPainter tp, Offset offset, PdfCanvas canvas) {
     final area = (offset & p.size).inflate(2).intersect(canvas.getLocalClipBounds());
     if (area.width <= 0 || area.height <= 0) return;
     final layer = OffsetLayer();
     final context = PaintingContext(layer, area);
-    p.paint(context, offset);
+    final style = p.text.style;
+    if (style?.color == null && style?.foreground == null) {
+      _paintBlack(p, tp, offset, context);
+    } else {
+      p.paint(context, offset);
+    }
     context.stopRecordingIfNeeded();
     final scale = canvas.rasterScale(area, density: 4);
     final image = layer.toImageSync(area, pixelRatio: scale);
@@ -799,5 +807,20 @@ class PdfParagraphPainter {
       Rect.fromLTWH(area.left, area.top, image.width / scale, image.height / scale),
       isTextFallback: true,
     );
+  }
+
+  /// O que não diz a cor o Flutter pinta de branco, e no papel sumiria: sai
+  /// preto, como o texto em vetor.
+  static void _paintBlack(RenderParagraph p, TextPainter tp, Offset offset, PaintingContext context) {
+    final canvas = context.canvas..save();
+    if (p.overflow != TextOverflow.visible) canvas.clipRect(offset & p.size);
+    tp.text = TextSpan(
+      style: const TextStyle(color: Color(0xFF000000)),
+      children: [p.text],
+    );
+    _layoutLike(p, tp);
+    tp.paint(canvas, offset);
+    canvas.restore();
+    p.paintInlineChildren(context, offset);
   }
 }
