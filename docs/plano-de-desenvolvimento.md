@@ -3,7 +3,7 @@
 > **O que é:** a análise de como o `package:pdf` (com o `package:printing`) é usado hoje nos dois apps e o plano, dividido em etapas, para escrever uma lib de PDF nossa que o substitua
 > **Para que serve:** alinhar a abordagem, a ordem de trabalho e as decisões em aberto antes de escrever código, e acompanhar o andamento etapa por etapa
 > **Quando consultar:** antes de começar cada etapa (seção 7), e sempre que uma pergunta da seção 11 for respondida
-> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2 a 9 concluídas; a 10 está conferida no tablet, fora a troca dentro dos apps (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
+> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2 a 9 concluídas; a 10 está conferida no tablet, fora a troca dentro dos apps; a 11 começou pelo NOx, em teste (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
 
 ## 1. Contexto
 
@@ -314,7 +314,7 @@ Cada etapa termina com testes e com um PDF de exemplo conferido em quatro leitor
 | 8 | Cobertura de widgets | P S | concluída em 30/11/2026, CI verde: 167 linhas na tabela, uma por teste ([widgets-suportados.md](widgets-suportados.md)), nenhuma "não suportado"; tema, textos e idioma da tela dentro do PDF (seção 7.10) |
 | 9 | Gráficos nativos | G | concluída em 30/11/2026, com o visual aprovado pelo usuário no mesmo dia (seção 7.11) |
 | 10 | Ligação com o visualizador atual | S | conferida em 30/11/2026 numa cópia dos visualizadores; a troca nos serviços dos apps fica para as etapas 11 e 12 (seção 7.12) |
-| 11 | Migração do diagnox | P S G | não iniciada |
+| 11 | Migração do diagnox | P S G | em andamento: NOx em teste numa branch do diagnox, sem commit, esperando a avaliação do usuário (seção 7.13) |
 | 12 | Migração do valvulas | P S G | não iniciada |
 | 13 | Retirada do `pdf` e guia de uso | S | não iniciada |
 
@@ -546,7 +546,7 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 
 **Objetivo:** os quatro relatórios do diagnox na lib nova, sem captura de tela.
 
-- [ ] NOx (o menor).
+- [ ] NOx (o menor): escrito e conferido no computador; falta a avaliação do usuário e rodar no tablet.
 - [ ] Eficiência do catalisador.
 - [ ] Bomba de ARLA.
 - [ ] Testes especiais.
@@ -554,6 +554,16 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 - [ ] Comparar tempo, tamanho e linhas de código com a linha de base.
 
 **Pronto quando:** os quatro relatórios saem pela lib nova, aprovados lado a lado com o PDF de referência da etapa 0.
+
+**NOx em teste (30/11/2026):**
+
+- O serviço tem a mesma assinatura: o visualizador não mudou. De 840 para 542 linhas, com os gráficos dentro dele (antes vinham de uma foto da tela, de outros arquivos). Na tela do relatório, a foto deixou de ser tirada para o NOx.
+- Com os mesmos dados inventados (180 leituras), o PDF foi de 141,7 KB para 48,9 KB, e os gráficos, de imagem para vetor. Só o logo é imagem.
+- 20 casos gerados nas duas versões (idiomas, campos vazios, leituras nulas, fora da escala, logo ausente ou corrompido, textos longos, 10 mil leituras). Onde as duas geram, todas as palavras são iguais, fora os números e títulos dos gráficos, que antes eram imagem; o chinês não dá para comparar. Em 4 casos a antiga dá erro e a nova gera: leitura de tensão nula, logo corrompido e dois textos que não cabem numa página.
+- Os 1.212 testes do diagnox passam, a análise do app está limpa e o app compila em AOT com `--obfuscate`.
+- Achou um defeito da lib, corrigido: texto sem cor que vira imagem saía branco.
+- Diferenças visíveis: a fonte (Montserrat, 11, no lugar da Helvetica, 12) e a aba do cartão, mais alta.
+- Não medido: o tempo no tablet. Não visto: o chinês com a fonte do Android.
 
 ### 7.14 Etapa 12: migração do valvulas
 
