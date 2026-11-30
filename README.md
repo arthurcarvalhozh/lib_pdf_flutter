@@ -44,6 +44,7 @@ O Flutter está fixado em 3.47.1 (`.fvmrc`), a mesma versão do diagnox e do val
 fvm flutter test                    # testes do pacote; PDFs em build/pdfs/ e build/visual/
 python3 tool/visual_diff.py         # compara build/visual/ com a pintura do Flutter (precisa de pdftoppm ou gs e do Pillow)
 cd example && fvm flutter test      # gera example/build/exemplo/relatorio_exemplo.pdf
+tool/aot_check.sh                   # gera um PDF com a lib compilada em AOT, sem abrir janela (Linux)
 benchmark/run_android.sh            # mede num aparelho Android conectado (instala e desinstala o app de exemplo)
 ```
 

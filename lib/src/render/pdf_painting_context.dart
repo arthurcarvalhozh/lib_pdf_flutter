@@ -68,7 +68,7 @@ class PdfPaintingContext extends PaintingContext {
   void appendLayer(Layer layer) {}
 
   @override
-  void addLayer(Layer layer) => _log.add('camada ${layer.runtimeType} adicionada diretamente; ignorada');
+  void addLayer(Layer layer) => _log.add('camada ${_layerName(layer)} adicionada diretamente; ignorada');
 
   @override
   void paintChild(RenderObject child, Offset offset) {
@@ -130,7 +130,7 @@ class PdfPaintingContext extends PaintingContext {
       return;
     }
     if (layer.runtimeType != OffsetLayer) {
-      _log.add('camada ${layer.runtimeType} de fronteira de repintura sem equivalente; pintada sem o efeito');
+      _log.add('camada ${_layerName(layer)} de fronteira de repintura sem equivalente; pintada sem o efeito');
     }
     child.paint(this, offset);
   }
@@ -191,7 +191,7 @@ class PdfPaintingContext extends PaintingContext {
     } else if (childLayer is OffsetLayer) {
       _canvas.translate(childLayer.offset.dx, childLayer.offset.dy);
     } else {
-      _log.add('camada ${childLayer.runtimeType} sem equivalente em PDF; pintada sem o efeito');
+      _log.add('camada ${_layerName(childLayer)} sem equivalente em PDF; pintada sem o efeito');
     }
     painter(this, offset);
     _canvas.restore();
@@ -214,7 +214,7 @@ class PdfPaintingContext extends PaintingContext {
     final image = container.toImageSync(area, pixelRatio: scale);
     _rasterRoots.add(container);
 
-    _log.add('camada ${childLayer.runtimeType} (filtro sem equivalente em PDF) rasterizada');
+    _log.add('camada ${_layerName(childLayer)} (filtro sem equivalente em PDF) rasterizada');
     _canvas.drawRasterImage(image, Rect.fromLTWH(area.left, area.top, image.width / scale, image.height / scale));
   }
 
@@ -222,3 +222,20 @@ class PdfPaintingContext extends PaintingContext {
   /// object que a empurrou.
   Rect _layerBounds(Rect? bounds) => bounds ?? _currentBounds ?? estimatedBounds;
 }
+
+/// Nome da camada para os avisos. O `runtimeType` não serve: o app do cliente
+/// é compilado com `--obfuscate`, que troca os nomes das classes.
+String _layerName(Layer layer) => switch (layer) {
+  ColorFilterLayer() => 'ColorFilterLayer',
+  ShaderMaskLayer() => 'ShaderMaskLayer',
+  ImageFilterLayer() => 'ImageFilterLayer',
+  BackdropFilterLayer() => 'BackdropFilterLayer',
+  LeaderLayer() => 'LeaderLayer',
+  FollowerLayer() => 'FollowerLayer',
+  AnnotatedRegionLayer() => 'AnnotatedRegionLayer',
+  TextureLayer() => 'TextureLayer',
+  PlatformViewLayer() => 'PlatformViewLayer',
+  PerformanceOverlayLayer() => 'PerformanceOverlayLayer',
+  PictureLayer() => 'PictureLayer',
+  _ => 'desconhecida',
+};

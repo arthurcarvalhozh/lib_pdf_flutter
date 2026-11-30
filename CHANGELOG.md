@@ -26,5 +26,8 @@
   PNG e afins em cinza, indexados ou RGB, comprimidos fora da isolate da
   interface; `SvgPicture` em vetor sem depender do `flutter_svg`; `QrImageView`
   em vetor; gradientes com transparência em vetor; `drawPicture` rasterizado.
+- `tool/aot_check.sh` e job `aot` no CI: gera um PDF com a lib compilada em AOT.
+  Os avisos de camada não dependem mais do nome da classe, que o `--obfuscate`
+  troca.
 - Correções: junta de traço (miter) saía chanfrada; raio de `RRect` maior que
   o lado; forma de alfa 0 saía preta no Ghostscript.
