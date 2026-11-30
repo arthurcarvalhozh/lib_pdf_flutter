@@ -70,6 +70,8 @@ Future<void> main() async {
   exit(problems.isEmpty ? 0 : 1);
 }
 
+String _twoDecimals(double v) => v.toStringAsFixed(2);
+
 final _screen = GlobalKey();
 
 final _app = MaterialApp(
@@ -103,7 +105,7 @@ class _TextsDelegate extends LocalizationsDelegate<_Texts> {
 
 /// O que depende de classes privadas do Flutter, que o `--obfuscate` renomeia:
 /// tema e textos herdados da tela, a borda do `Card`, `Ink`, campo de texto,
-/// rolagem expandida e animação no estado final.
+/// rolagem expandida, animação no estado final e gráfico.
 Future<List<String>> _appProblems(BuildContext context) async {
   final problems = <String>[];
   final result = await PdfDocument(
@@ -132,6 +134,25 @@ Future<List<String>> _appProblems(BuildContext context) async {
           Ink(color: const Color(0xFFE3F2FD), child: const Text('tinta')),
           Scrollbar(child: ListView(primary: true, children: [for (var i = 0; i < 60; i++) Text('item $i')])),
           Card.outlined(child: Column(children: [for (var i = 0; i < 90; i++) Text('linha $i')])),
+          GraphCard(
+            title: 'Gráfico',
+            value: '42,5',
+            unit: 'mm',
+            style: GraphCardStyle.fromTheme(Theme.of(context)),
+            child: LineGraph(
+              legend: true,
+              series: [
+                LineSeries(
+                  [for (var i = 0; i < 50; i++) (i % 9).toDouble()],
+                  name: 'linha',
+                  fill: const Color(0x33FF0000),
+                ),
+                LineSeries([for (var i = 0; i < 50; i++) 3.0], secondary: true, dash: const [3, 2], name: 'tracejada'),
+              ],
+              axis: const GraphAxis(unit: 'mm', format: _twoDecimals),
+              footer: const ['Mín. 0,00', 'Máx. 8,00'],
+            ),
+          ),
         ],
       ),
     ],

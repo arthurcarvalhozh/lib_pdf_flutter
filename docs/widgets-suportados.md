@@ -34,6 +34,34 @@ PdfDocument(
 - Widgets Cupertino usam a fonte do sistema (San Francisco), que não existe no Android nem no PDF. Dê a família no `textStyle` ou no `CupertinoTheme`.
 - **`GlobalKey`**: um widget só pode estar num lugar, e a tela é um deles. Se o PDF usar a mesma chave de um widget que está na tela, a geração falha com `PdfBuildException`, para não arrancá-lo de lá. Crie o widget do PDF sem `key`, ou com outra. É o caso do `captureKeys` dos gráficos do valvulas, feito para capturar a tela e que o PDF não precisa.
 
+## Gráficos da lib
+
+`LineGraph` e `GraphCard` são widgets da lib, iguais na tela e no PDF, e saem em vetor, com o texto dos eixos como texto. O relatório monta o gráfico a partir dos dados, e não da tela:
+
+```dart
+GraphCard(
+  title: 'Tensão × corrente',
+  value: '24,89', // valor atual, à direita da aba
+  unit: 'V',
+  style: GraphCardStyle.fromTheme(Theme.of(context)), // ou o padrão, em cinza
+  child: LineGraph(
+    legend: true,
+    series: [
+      LineSeries(tensao, name: 'Tensão (V)'),
+      LineSeries(corrente, name: 'Corrente (A)', secondary: true),
+    ],
+    axis: const GraphAxis(min: 0, max: 30, interval: 5),
+    secondaryAxis: const GraphAxis(min: 0, max: 3, interval: 1),
+    footer: const ['Mín. 22,10 V', 'Média 24,60 V', 'Máx. 27,90 V'],
+  ),
+)
+```
+
+- Um valor `double.nan` é uma falha da coleta: a linha se interrompe. `min`, `max`, `average` e `last` da `LineSeries` ignoram as falhas, e servem para o rodapé e o valor atual.
+- Séries longas vão inteiras até 600 pontos por polegada; acima disso, cada coluna guarda o maior e o menor valor, e nenhum pico se perde.
+- Os tamanhos são os do papel (letras de 7 pt). Na tela, com o cartão maior, use `GraphCardStyle.grayscale.scaled(2)` ou `LineGraphStyle.light.scaled(2)`.
+- Sem o `GraphAxis`, os limites são redondos. Um valor fora de `min` e `max` alarga o eixo, a não ser com `expand: false`.
+
 ## Conteúdo que na tela é rolável
 
 No papel não há o que rolar, então o widget fica da altura do conteúdo e quebra pelas páginas:

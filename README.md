@@ -26,7 +26,12 @@ final bytes = await PdfDocument(
             ...
           ],
         ),
-        KeepTogether(child: MeuCardDeGrafico(...)), // fl_chart, CustomPaint, o que a tela já usa
+        GraphCard( // gráfico da lib; fl_chart, CustomPaint e o que a tela já usa também funcionam
+          title: 'NOx',
+          value: '348,6',
+          unit: 'ppm',
+          child: LineGraph(series: [LineSeries(nox)], axis: const GraphAxis(min: 0, max: 3000, interval: 500)),
+        ),
       ],
     ),
   ],
@@ -44,9 +49,10 @@ final bytes = await PdfDocument(
 - Com a mesma `creationDate`, o mesmo documento gera sempre os mesmos bytes.
 - Gradientes lineares e radiais, opacidade (como grupo, igual à camada do Flutter), modos de mistura, recortes e transformações saem em vetor. Gradiente que termina transparente também. Sombras, desfoques, filtros de cor e gradientes de varredura saem como imagem só naquele trecho.
 - Imagens (`Image`, `DecorationImage`), SVG (`SvgPicture`) e QR (`QrImageView`) entram como na tela: a lib espera carregarem antes de pintar, e também os `FutureBuilder`, por até `loadTimeout`. JPEG vai para o arquivo sem recomprimir. SVG e QR saem em vetor. A lib não depende do `flutter_svg`: reconhece o widget dele, na versão que o app usar.
+- `LineGraph` e `GraphCard` são o gráfico de linha da lib, o mesmo na tela e no PDF: curvas exatas, números como texto, até dois eixos, legenda, área, tracejado e o último ponto marcado. Séries de milhares de pontos vão inteiras até a resolução da impressora (600 pontos por polegada), sem perder picos. `GraphCardStyle.grayscale` (padrão) tem as cores do relatório impresso em preto e branco; `fromTheme` usa as do app. `LineSeries` informa mínimo, máximo, média e último valor.
 - `buildWithReport()` devolve, além dos bytes, os tempos e os avisos: o que não saiu em vetor ou não saiu fiel ao Flutter, como uma sombra rasterizada. Em modo debug, `build()` escreve esses avisos no console.
 
-O que ainda falta (gráficos nativos, a configuração da fonte chinesa nos apps) está nas etapas do plano.
+O que ainda falta (a configuração da fonte chinesa nos apps) está nas etapas do plano.
 
 ## Desenvolvimento
 

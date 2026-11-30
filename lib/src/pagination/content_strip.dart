@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart' show ScrollbarPainter;
 
+import '../charts/line_graph.dart';
 import '../text/text_lines.dart';
 import '../widgets/flow_control.dart';
 
@@ -411,7 +412,7 @@ class _StripBuilder {
   /// O que pinta por conta própria, e que a lib não tem como dividir: imagem,
   /// `CustomPaint`, gráfico, SVG.
   static bool _drawsItself(RenderObject node, bool hasChildren) {
-    if (node is RenderImage) return true;
+    if (node is RenderImage || node is RenderLineGraph) return true;
     if (node is RenderCustomPaint) return _hasPainter(node);
     if (hasChildren) return false;
     // Uma folha que não é só um espaço (SizedBox, Padding) desenha algo.

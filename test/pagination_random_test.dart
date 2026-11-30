@@ -150,8 +150,23 @@ class _Report {
     );
   }
 
+  /// Um gráfico não se divide: o título e o rodapé saem na mesma página.
+  Widget _graph() {
+    final before = _next;
+    final graph = LineGraph(
+      series: [
+        LineSeries([for (var i = 0; i < 2 + random.nextInt(40); i++) random.nextDouble() * 50]),
+      ],
+      axis: GraphAxis(format: (v) => 'y${v.toInt()}'),
+      footer: [for (var i = 0; i < random.nextInt(3); i++) _word()],
+    );
+    final widget = random.nextBool() ? GraphCard(title: _word(), child: graph) : graph;
+    if (_sideBySide == 0 && _next > before) _together.add((before, _next));
+    return widget;
+  }
+
   Widget _block(int depth) {
-    switch (random.nextInt(depth > 2 ? 4 : 12)) {
+    switch (random.nextInt(depth > 2 ? 4 : 13)) {
       case 0 || 1:
         return _text(1 + random.nextInt(90));
       case 2:
@@ -179,6 +194,8 @@ class _Report {
         return KeepTogether(child: child);
       case 10:
         return const PageBreak();
+      case 11:
+        return _graph();
       default:
         return KeepWithNext(child: _text(3));
     }

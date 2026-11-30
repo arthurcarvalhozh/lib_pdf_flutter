@@ -43,6 +43,10 @@
   no estado final; erro num widget vira uma caixa, e o que impede a medida
   lança `PdfBuildException`, inclusive usar no PDF o `GlobalKey` de um widget
   que está na tela.
+- Gráficos (etapa 9): `LineGraph`, `GraphCard`, `LineSeries` e `GraphAxis`,
+  o mesmo widget na tela e no PDF, sem imagem. Curvas exatas, números como
+  texto, até dois eixos, legenda, área, tracejado e cartão com aba. Séries de
+  milhares de pontos com redução na resolução da impressora, sem perder picos.
 - Correção: todo texto saía até 1 pt fora do lugar na vertical, e o
   sublinhado um pouco alto. Sombras de elevação saíam do tamanho errado.
 - `tool/visual_diff.py` compara também a cor média por blocos: a tolerância por

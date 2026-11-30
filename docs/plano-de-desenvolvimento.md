@@ -3,7 +3,7 @@
 > **O que é:** a análise de como o `package:pdf` (com o `package:printing`) é usado hoje nos dois apps e o plano, dividido em etapas, para escrever uma lib de PDF nossa que o substitua
 > **Para que serve:** alinhar a abordagem, a ordem de trabalho e as decisões em aberto antes de escrever código, e acompanhar o andamento etapa por etapa
 > **Quando consultar:** antes de começar cada etapa (seção 7), e sempre que uma pergunta da seção 11 for respondida
-> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2 a 8 concluídas; a próxima é a 9 (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
+> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2 a 8 concluídas; a 9 está implementada e espera a aprovação do visual (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
 
 ## 1. Contexto
 
@@ -270,7 +270,7 @@ final bytes = await PdfDocument(
         Table(...),                                              // Table do Flutter
         KeepTogether(child: CardDoGrafico(...)),
         const PageBreak(),
-        LineChart(...),                                          // gráfico da lib, o mesmo da tela
+        LineGraph(...),                                          // gráfico da lib, o mesmo da tela
       ],
     ),
   ],
@@ -290,9 +290,9 @@ O que a lib acrescenta ao Flutter:
 
 ## 6. Gráficos
 
-- **São widgets do Flutter.** O mesmo `LineChart` aparece na tela do relatório e no PDF. Na tela, pinta como qualquer widget; no PDF, a lib reconhece o gráfico e escreve curvas exatas e texto real.
-- **API inspirada no `fl_chart`**, que o time já conhece: séries, `minY`/`maxY`/`interval`, eixo secundário, curva, área, pontos, grade, rótulos, legenda.
-- **Escopo inicial:** o que as telas usam hoje (seção 2.4.5). Barra e outros tipos dependem da pergunta 3 da seção 11.
+- **São widgets do Flutter.** O mesmo `LineGraph` aparece na tela do relatório e no PDF. Na tela, pinta como qualquer widget; no PDF, a lib reconhece o gráfico e escreve curvas exatas e texto real. O nome é `LineGraph`, e não `LineChart`, para não colidir com o do `fl_chart`, que os apps ainda importam.
+- **API inspirada no `fl_chart`**, que o time já conhece: séries (`LineSeries`), limites e intervalo (`GraphAxis`), eixo secundário, curva, área, ponto final, grade, rótulos e legenda. `GraphCard` é o cartão com aba, título e valor atual.
+- **Escopo:** só linha (pergunta 3, respondida em 30/11/2026). Barra e outros tipos não serão feitos.
 - **Caminho intermediário:** com a abordagem B, os gráficos de `fl_chart` que já existem também podem ser pintados no PDF fora da tela, com linhas em vetor e só os rótulos rasterizados (seção 4.4). Isso já elimina a captura da tela visível e a rolagem, e pode ser usado na migração enquanto os gráficos da lib não ficam prontos.
 
 ## 7. Etapas
@@ -311,8 +311,8 @@ Cada etapa termina com testes e com um PDF de exemplo conferido em quatro leitor
 | 5 | Texto e fontes | P S | concluída em 27/11/2026: texto real em subset, fallback por caractere, fontes do pubspec, ícones e CJK em CFF; casos de texto batem com o Flutter nos três leitores (seção 7.7). Fonte do chinês: TrueType dentro do app (pergunta 5) |
 | 6 | Imagens, SVG e QR | P | concluída em 30/11/2026: SVG e QR em vetor, JPEG sem decodificar, espera do carregamento; os SVGs e logos dos dois apps batem com o Flutter (seção 7.8). CI verde em `d9282da` |
 | 7 | Paginação | P S | concluída em 30/11/2026: quebras em qualquer profundidade, cabeçalho de tabela repetido, cabeçalho e rodapé com número e total; a lista de ARLA de 30 etapas e os 100 parâmetros quebram certo (seção 7.9). CI verde em `8fef0d6` |
-| 8 | Cobertura de widgets | P S | concluída em 30/11/2026: 167 linhas na tabela, uma por teste ([widgets-suportados.md](widgets-suportados.md)), nenhuma "não suportado"; tema, textos e idioma da tela dentro do PDF (seção 7.10) |
-| 9 | Gráficos nativos | G | não iniciada |
+| 8 | Cobertura de widgets | P S | concluída em 30/11/2026, CI verde: 167 linhas na tabela, uma por teste ([widgets-suportados.md](widgets-suportados.md)), nenhuma "não suportado"; tema, textos e idioma da tela dentro do PDF (seção 7.10) |
+| 9 | Gráficos nativos | G | implementada em 30/11/2026; falta a aprovação do visual pelo usuário (amostra em `build/pdfs/amostra_dos_graficos.pdf`, seção 7.11) |
 | 10 | Ligação com o visualizador atual | S | não iniciada |
 | 11 | Migração do diagnox | P S G | não iniciada |
 | 12 | Migração do valvulas | P S G | não iniciada |
@@ -492,15 +492,30 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 
 **Objetivo:** o gráfico de linha da lib, na tela e no PDF.
 
-- [ ] `LineChart` com várias séries, reta ou curva, área, ponto no último valor.
-- [ ] Eixo Y com `minY`, `maxY`, `interval` e escala automática; casas decimais configuráveis.
-- [ ] Eixo Y secundário com escala, unidade e cor próprias.
-- [ ] Grade, linhas de eixo, rótulos e legenda.
-- [ ] No PDF: curvas exatas e texto real (nenhuma imagem).
-- [ ] Séries longas (milhares de pontos) sem reduzir para 160 pontos; se houver redução, preservando picos.
-- [ ] Card de gráfico com título, valor atual, unidade e média.
+- [x] `LineGraph` com várias séries (`LineSeries`), reta ou curva, área, ponto no último valor. O nome evita a colisão com o `LineChart` do `fl_chart`.
+- [x] Eixo Y (`GraphAxis`) com `min`, `max`, `interval` e escala automática; casas decimais configuráveis, ou `format`.
+- [x] Eixo Y secundário com escala, unidade e cor próprias, alinhado com o principal.
+- [x] Grade, linhas de eixo, rótulos e legenda. Números que não cabem são omitidos, um a cada tantos.
+- [x] No PDF: curvas exatas e texto real (nenhuma imagem).
+- [x] Séries longas (milhares de pontos) sem reduzir para 160 pontos: vão até 600 pontos por polegada, e além disso guardam o maior e o menor valor de cada coluna, e nenhum pico se perde.
+- [x] Cartão (`GraphCard`) com título na aba, valor atual e unidade; mínimo, média e máximo no rodapé do gráfico.
+- [x] Cores da foto do relatório impresso (pergunta 3): cinza no padrão, cores do app em `GraphCardStyle.fromTheme`.
 
 **Pronto quando:** os gráficos de NOx, O₂, tensão × corrente (diagnox) e de um relatório EBS (valvulas) saem no PDF sem nenhuma imagem e com o visual aprovado pelo usuário.
+
+**Amostra para aprovação:** `test/graph_sample_test.dart` gera `build/pdfs/amostra_dos_graficos.pdf`, com dados inventados: a página do Actuall (2 cartões por linha, faixas de seção), a mesma com as cores do tema, o teste de NOx, o de EBS e um gráfico claro. Zero imagens, zero textos rasterizados, zero avisos.
+
+**Conferido (30/11/2026):**
+
+- As cores do cartão padrão, na foto do relatório impresso, têm a luminância de `primary` (roxo), `secondary` (azul-escuro) e das faixas do tema do valvulas: as cores do app e a versão cinza imprimem iguais na impressora preto e branco.
+- 539 testes passam, e o app em AOT com `--obfuscate` também, com o gráfico no documento do app (`AOT_OK`).
+- A comparação visual dos 8 casos novos (cartão, dois eixos, tema, claro, falhas na coleta, série longa, corte, ampliado) fica no pior em 0,12 % de pixels e 0,38 % de blocos nos dois leitores.
+- Os 450 PDFs dos testes passam no Ghostscript estrito e no Poppler.
+- 81 mutações no código novo, uma por vez: na primeira rodada 19 sobreviveram; com testes novos, sobra uma, que não tem efeito (a guarda de um trecho de um ponto só, que dá o mesmo resultado sem ela). A regra que impede a página de cortar o gráfico também tem teste: sem ela, um teste falha.
+- 3.000 documentos aleatórios de paginação, agora com gráficos, sem falha.
+- Custo: 24 cartões com 180 pontos levam de 62 a 83 ms e 95 KB no computador, em debug (3 páginas); com 10 mil pontos por gráfico, 330 a 340 ms e 953 KB.
+
+**Limites:** só linhas. Os tamanhos são os do papel: na tela, maior, use `scaled`. Arredondar as coordenadas para centésimos de ponto economizaria de 13 % a 31 % do tamanho, e não foi feito: seria mais código para um ganho pequeno num relatório de verdade. Um gráfico sozinho com 100 mil pontos leva 60 ms e 104 KB. Não foi feito: abrir no Acrobat e no Android, medir no tablet e trocar os gráficos dos apps (etapas 10 a 12).
 
 ### 7.12 Etapa 10: ligação com o visualizador atual
 
@@ -557,7 +572,7 @@ lib_pdf/
       render/             montagem e layout fora da tela
       pagination/         análise da faixa, pontos de quebra, cabeçalho e rodapé
       widgets/            PdfDocument, MultiPage, SinglePage, PageBreak, KeepTogether...
-      charts/             LineChart e eixos
+      charts/             LineGraph, GraphCard, eixos e séries
   test/
   example/                app Flutter de exemplo
   benchmark/
@@ -586,7 +601,7 @@ lib_pdf/
 
 1. ~~**Abordagem:** você confirma a abordagem B (seção 4.2), com a etapa 1 decidindo se ela se sustenta?~~ **Respondida em 27/11/2026:** sim, abordagem B.
 2. ~~**Dependências:** a lib pode depender de outros pacotes (por exemplo `share_plus` e `path_provider` para compartilhar), ou deve depender só do Flutter?~~ **Respondida em 30/11/2026:** ao máximo só o Flutter; o `flutter_svg` pode entrar se não houver outro jeito. Não foi preciso: ele e o `qr_flutter` são só `dev_dependencies`, para os testes.
-3. **Gráficos:** além de linha, quais tipos são necessários (barra, pizza, gauge)? O visual no papel deve ser igual ao da tela (card colorido, linha branca) ou próprio para papel (fundo branco)?
+3. **Gráficos:** além de linha, quais tipos são necessários (barra, pizza, gauge)? O visual no papel deve ser igual ao da tela (card colorido, linha branca) ou próprio para papel (fundo branco)? **Respondida em 30/11/2026:** só gráficos de linha, com as cores da foto do relatório do Actuall impresso (cartão cinza escuro, aba quase preta, linha branca, faixa do título cinza-claro). Na impressora preto e branco do usuário, as cores do tema do app (roxo e azul-escuro) saem nesses mesmos cinzas; o padrão do cartão é o cinza, e `GraphCardStyle.fromTheme` usa as cores do app.
 4. ~~**Preview, salvar e compartilhar:** ficam na lib ou em cada app?~~ **Respondida em 27/11/2026:** o visualizador fica como está hoje, em cada app (`PdfPreview` do `printing`); a lib não tem preview próprio.
 5. ~~**Fontes:** quais famílias os PDFs vão usar? De onde vem a fonte para chinês?~~ **Respondida em 27/11/2026:** opção (b) abaixo, uma fonte chinesa TrueType dentro de cada app, declarada no `pubspec.yaml` e usada como `fontFamilyFallback` no tema, para a tela e o PDF usarem a mesma fonte. A escolha da fonte (Noto Sans SC estática ou Droid Sans Fallback) e a configuração nos apps entram na migração (etapas 11 e 12).
    *Contexto da decisão.* As famílias são as do `pubspec.yaml` de cada app (Montserrat nos dois, mais a DigitalFont no diagnox), carregadas pela lib sozinhas. Faltava decidir a fonte do chinês. Hoje o app não tem fonte chinesa: na tela, o Android usa a dele (no tablet, a `SECCJK` da Samsung). O PDF precisa da mesma fonte que o Flutter usou para medir. Duas saídas:
