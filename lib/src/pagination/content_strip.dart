@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart' show ScrollbarPainter;
 
 import '../text/text_lines.dart';
 import '../widgets/flow_control.dart';
@@ -285,12 +286,14 @@ class _StripBuilder {
         ? _Scope.column()
         : null;
     if (scope != null) _scopes.add(scope);
-    final around = box != null && (node is RenderTable || node is RenderCustomPaint || _hasBackground(node));
+    final around = box != null && (node is RenderTable || _hasPainter(node) || _hasBackground(node));
     if (around) _around.add(box);
 
     var hasChildren = false;
     final children = <(RenderObject, _Ink)>[];
     node.visitChildren((child) {
+      // Os de um campo de texto são o cursor e a seleção.
+      if (node is RenderEditable) return;
       if (node is RenderIndexedStack && !_isShown(node, child)) return;
       hasChildren = true;
       final childMatrix = m.clone();
@@ -314,7 +317,22 @@ class _StripBuilder {
     // Fora do recorte: não aparece.
     if (node is RenderBox && box == null) return children.isEmpty ? null : _Ink.of(children.map((c) => c.$2));
 
-    if (node is RenderParagraph) return _paragraph(node, m, clip, box!);
+    if (node is RenderParagraph) {
+      return _text(
+        node.text,
+        node.getBoxesForSelection,
+        m,
+        clip,
+        box!,
+        clipped: node.overflow != TextOverflow.visible,
+        title: (text) => _titleSize(text, node.textScaler),
+      );
+    }
+    if (node is RenderEditable) {
+      final text = node.text;
+      if (text == null) return null;
+      return _text(text, node.getBoxesForSelection, m, clip, box!, clipped: true, title: (_) => null);
+    }
     if (node is RenderTable) return _table(node, m, scope!, children);
     if (scope != null) return _column(scope, children);
 
@@ -394,13 +412,44 @@ class _StripBuilder {
   /// `CustomPaint`, gráfico, SVG.
   static bool _drawsItself(RenderObject node, bool hasChildren) {
     if (node is RenderImage) return true;
-    if (node is RenderCustomPaint) return node.painter != null || node.foregroundPainter != null;
+    if (node is RenderCustomPaint) return _hasPainter(node);
     if (hasChildren) return false;
     // Uma folha que não é só um espaço (SizedBox, Padding) desenha algo.
     return node is RenderBox && node is! RenderObjectWithChildMixin && node is! ContainerRenderObjectMixin;
   }
 
+  /// Se o `CustomPaint` desenha algo. A borda de um `Material` (e do `Card`)
+  /// não conta: é uma caixa, como a do `Container`. A barra de rolagem também
+  /// não: no PDF não há o que rolar.
+  static bool _hasPainter(RenderObject node) =>
+      node is RenderCustomPaint &&
+      [node.painter, node.foregroundPainter].any((p) => p != null && p is! ScrollbarPainter && _shapeOf(p) == null);
+
+  /// A forma que o `Material` manda um `CustomPaint` contornar. A classe do
+  /// pintor é privada: reconhece pelo que ele oferece (o `--obfuscate` troca o
+  /// nome dos dois lados).
+  static ShapeBorder? _shapeOf(CustomPainter painter) {
+    if (_notShape.contains(painter.runtimeType)) return null;
+    try {
+      final Object? border = (painter as dynamic).border;
+      if (border is ShapeBorder) return border;
+    } on NoSuchMethodError {
+      // Um pintor qualquer.
+    }
+    _notShape.add(painter.runtimeType);
+    return null;
+  }
+
+  static final Set<Type> _notShape = {};
+
+  static bool _hasOutline(RenderCustomPaint node) => [node.painter, node.foregroundPainter].any((p) {
+    final shape = p == null ? null : _shapeOf(p);
+    if (shape == null) return false;
+    return shape is! OutlinedBorder || shape.side.style != BorderStyle.none;
+  });
+
   bool _hasBackground(RenderObject node) => switch (node) {
+    RenderCustomPaint() => _hasOutline(node),
     RenderDecoratedBox(:final decoration) => switch (decoration) {
       BoxDecoration(:final color, :final image, :final border, :final gradient, :final boxShadow) =>
         (color != null && color.a > 0) ||
@@ -519,12 +568,21 @@ class _StripBuilder {
 
   // ------------------------------------------------------------------- texto
 
-  _Ink? _paragraph(RenderParagraph p, Matrix4 m, Rect clip, Rect box) {
+  /// As linhas de um texto: um parágrafo ou um campo de texto.
+  _Ink? _text(
+    InlineSpan text,
+    List<TextBox> Function(TextSelection) boxesFor,
+    Matrix4 m,
+    Rect clip,
+    Rect box, {
+    required bool clipped,
+    required double? Function(InlineSpan text) title,
+  }) {
     final s = m.storage;
     // Girado ou espelhado: as linhas não ficam uma embaixo da outra.
     if (s[1].abs() > 1e-6 || s[4].abs() > 1e-6 || s[5] <= 0) return box.height < 0.01 ? null : _atom(box);
-    final length = p.text.toPlainText(includeSemanticsLabels: false).length;
-    final boxes = textLines(p.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: length)));
+    final length = text.toPlainText(includeSemanticsLabels: false).length;
+    final boxes = textLines(boxesFor(TextSelection(baseOffset: 0, extentOffset: length)));
     // O meio é o da linha inteira, mesmo que ela apareça só em parte: é por
     // ele que o pintor decide.
     final rects = <Rect>[];
@@ -532,7 +590,7 @@ class _StripBuilder {
     for (final line in boxes) {
       final whole = MatrixUtils.transformRect(m, line);
       var r = _clipTo(whole, clip);
-      if (r != null && p.overflow != TextOverflow.visible) r = _clipTo(r, box);
+      if (r != null && clipped) r = _clipTo(r, box);
       if (r == null || r.height < 0.01) continue;
       rects.add(r);
       centers.add(whole.center.dy);
@@ -555,19 +613,19 @@ class _StripBuilder {
       _hold(tops[0], bottoms[1], StripHold.orphan, isLine: true);
       _hold(tops[last - 1], bottoms[last], StripHold.orphan, isLine: true);
     }
-    final plain = p.text.toPlainText(includeSemanticsLabels: false, includePlaceholders: false).trim();
+    final plain = text.toPlainText(includeSemanticsLabels: false, includePlaceholders: false).trim();
     return _Ink(
       tops[0],
       bottoms[0],
       tops[last],
       bottoms[last],
-      title: rects.length <= 2 ? _titleSize(p) : null,
+      title: rects.length <= 2 ? title(text) : null,
       neutral: plain.isNotEmpty && plain.runes.every((c) => (c >= 0xE000 && c <= 0xF8FF) || c >= 0xF0000),
     );
   }
 
-  /// O tamanho da letra, se o parágrafo inteiro é título.
-  double? _titleSize(RenderParagraph p) {
+  /// O tamanho da letra, se o texto inteiro é título.
+  double? _titleSize(InlineSpan text, TextScaler scaler) {
     final base = baseFontSize;
     if (base == null) return null;
     double? size;
@@ -576,7 +634,7 @@ class _StripBuilder {
       final style = inherited.merge(span.style);
       if (span is! TextSpan) return;
       if (span.text?.trim().isNotEmpty ?? false) {
-        final fontSize = p.textScaler.scale(style.fontSize ?? 14);
+        final fontSize = scaler.scale(style.fontSize ?? 14);
         if ((style.fontWeight?.value ?? 400) < 600 && fontSize < base * 1.2) title = false;
         size = math.max(size ?? 0, fontSize);
       }
@@ -585,7 +643,7 @@ class _StripBuilder {
       }
     }
 
-    visit(p.text, const TextStyle());
+    visit(text, const TextStyle());
     return title ? size : null;
   }
 }

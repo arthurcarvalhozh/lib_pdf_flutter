@@ -4,7 +4,9 @@
 // ignore_for_file: invalid_use_of_protected_member
 
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 import '../canvas/pdf_canvas.dart';
@@ -61,7 +63,16 @@ class PdfPaintingContext extends PaintingContext {
   }
 
   @override
-  Canvas get canvas => _canvas;
+  Canvas get canvas => _discard ?? _canvas;
+
+  /// Em modo debug, um `Row` ou `Column` que não coube pinta listras amarelas
+  /// por cima. No app do cliente elas não existem: vão para um canvas que
+  /// ninguém usa. O resto que esses dois pintam são os filhos, que não passam
+  /// por [canvas].
+  Canvas? _discard;
+
+  static bool _paintsOnlyOverflow(RenderObject node) =>
+      kDebugMode && (node.runtimeType == RenderFlex || node.runtimeType == RenderConstraintsTransformBox);
 
   // Nunca há gravação ativa (o canvas é o PdfCanvas), então o super não faz nada.
   @override
@@ -96,8 +107,14 @@ class PdfPaintingContext extends PaintingContext {
     final previousBounds = _currentBounds;
     final previousPictureBounds = _canvas.pictureBounds;
     final previousOutset = _canvas.blurOutset;
+    final previousWriter = _canvas.paragraphWriter;
+    final previousDiscard = _discard;
+    final depth = _canvas.getSaveCount();
     _currentBounds = child is RenderBox ? offset & child.size : child.paintBounds.shift(offset);
-    _canvas.pictureBounds = _currentBounds;
+    _canvas
+      ..pictureBounds = _currentBounds
+      ..paragraphWriter = child is RenderEditable ? ((at) => _paragraphs.paintEditable(child, at, _canvas)) : null;
+    _discard = _paintsOnlyOverflow(child) ? (previousDiscard ?? Canvas(ui.PictureRecorder())) : null;
     try {
       if (child.isRepaintBoundary) {
         _paintRepaintBoundary(child, offset);
@@ -105,12 +122,25 @@ class PdfPaintingContext extends PaintingContext {
         if (child is RenderDecoratedBox) _announceDecoration(child, offset);
         child.paint(this, offset);
       }
+    } on Object catch (e, stack) {
+      // Como o Flutter: o widget que falhou fica de fora, e o resto segue.
+      _canvas.restoreToCount(depth);
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: e,
+          stack: stack,
+          library: 'lib_pdf',
+          context: ErrorDescription('ao pintar no PDF'),
+        ),
+      );
     } finally {
+      _discard = previousDiscard;
       _currentBounds = previousBounds;
       _canvas
         ..pendingGradient = null
         ..pictureBounds = previousPictureBounds
-        ..blurOutset = previousOutset;
+        ..blurOutset = previousOutset
+        ..paragraphWriter = previousWriter;
     }
   }
 
@@ -130,9 +160,7 @@ class PdfPaintingContext extends PaintingContext {
       final alpha = (layer.alpha ?? 255) / 255;
       if (alpha == 0) return;
       _canvas.save();
-      if (alpha < 1) _canvas.beginGroup(alpha: alpha);
-      child.paint(this, offset);
-      if (alpha < 1) _canvas.endGroup();
+      _group(alpha, () => child.paint(this, offset));
       _canvas.restore();
       return;
     }
@@ -145,6 +173,20 @@ class PdfPaintingContext extends PaintingContext {
       _log.add('camada ${_layerName(layer)} de fronteira de repintura sem equivalente; pintada sem o efeito');
     }
     child.paint(this, offset);
+  }
+
+  /// Pinta com opacidade, como um grupo.
+  void _group(double alpha, void Function() paint) {
+    if (alpha >= 1) return paint();
+    _canvas.beginGroup(alpha: alpha);
+    final depth = _canvas.getSaveCount();
+    try {
+      paint();
+    } finally {
+      _canvas
+        ..restoreToCount(depth)
+        ..endGroup();
+    }
   }
 
   /// Conta ao canvas o gradiente e as sombras da decoração que vem a seguir:
@@ -177,9 +219,7 @@ class PdfPaintingContext extends PaintingContext {
     if (childLayer is OpacityLayer) {
       _canvas.translate(childLayer.offset.dx, childLayer.offset.dy);
       final alpha = (childLayer.alpha ?? 255) / 255;
-      if (alpha < 1) _canvas.beginGroup(alpha: alpha);
-      painter(this, offset);
-      if (alpha < 1) _canvas.endGroup();
+      _group(alpha, () => painter(this, offset));
       _canvas.restore();
       return;
     }
@@ -200,6 +240,10 @@ class PdfPaintingContext extends PaintingContext {
       if (p != null && childLayer.clipBehavior != Clip.none) _canvas.clipPath(p);
     } else if (childLayer is BackdropFilterLayer) {
       _log.add('BackdropFilter sem equivalente em PDF (precisa do que está atrás); pintado sem o efeito');
+    } else if (childLayer is LeaderLayer) {
+      _canvas.translate(childLayer.offset.dx, childLayer.offset.dy);
+    } else if (childLayer is AnnotatedRegionLayer) {
+      // Só informa o sistema (a cor da barra de status, por exemplo).
     } else if (childLayer is OffsetLayer) {
       _canvas.translate(childLayer.offset.dx, childLayer.offset.dy);
     } else {

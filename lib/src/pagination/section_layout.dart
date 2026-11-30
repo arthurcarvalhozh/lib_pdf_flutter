@@ -54,7 +54,7 @@ class SectionLayout {
   static Future<List<SectionLayout>> layout(
     List<PdfSection> sections, {
     required MountTree mount,
-    required double baseFontSize,
+    required double Function() baseFontSize,
     required void Function(String message) warn,
   }) async {
     final layouts = <SectionLayout>[];
@@ -69,7 +69,7 @@ class SectionLayout {
           SinglePage(:final child) => mount(child, section, height: section.contentHeight),
         };
         layouts.add(layout);
-        layout._measure(baseFontSize);
+        layout._measure(baseFontSize());
       }
       await _paginate(layouts, mount, warn);
       return layouts;

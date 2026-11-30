@@ -19,6 +19,7 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   # Só para os testes, nas versões dos apps: a lib não depende deles.
+  fl_chart: 0.68.0
   flutter_svg: 2.1.0
   qr_flutter: 4.1.0
   vector_graphics: any

@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../canvas/pdf_canvas.dart';
 import '../vector/vector_graphic.dart';
 import '../vector/vector_graphic_painter.dart';
+import 'errors.dart';
 
 /// Espera o que os widgets carregam de forma assíncrona antes da pintura:
 /// imagens (`Image`, `DecorationImage`), desenhos vetoriais (`SvgPicture`) e
@@ -81,6 +82,13 @@ class PdfAsyncContent {
       if (round >= 2 && pending.isEmpty && !waitingForVector) break;
     }
     await _bindVectors();
+  }
+
+  /// Avisa do que o Flutter não conseguiu montar.
+  void reportErrors(List<FlutterErrorDetails> errors) {
+    for (final e in errors) {
+      log.add('erro ao montar um widget: ${PdfErrorCollector.summary(e)}');
+    }
   }
 
   /// Solta as imagens. Chamar depois de escrever o arquivo.

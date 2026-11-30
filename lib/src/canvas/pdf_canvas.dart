@@ -228,6 +228,11 @@ class PdfCanvas implements Canvas {
   final List<int> _layerDepths = [];
   _State _s = _State(_Affine.identity, _unbounded, 1, 'Normal');
 
+  /// Escreve como texto real o `Paragraph` que o render object em pintura
+  /// desenha, se a lib sabe que texto é (um campo de texto). Devolve falso se
+  /// não der.
+  bool Function(Offset offset)? paragraphWriter;
+
   /// Gradiente da decoração que está sendo pintada (ver [PdfGradientHint]).
   /// A primeira pintura com shader o consome.
   PdfGradientHint? pendingGradient;
@@ -437,7 +442,7 @@ class PdfCanvas implements Canvas {
   @override
   void clipRRect(RRect rrect, {bool doAntiAlias = true}) {
     _rrectPath(rrect);
-    _clipCurrentPath(rrect.outerRect);
+    _clipCurrentPath(_sort(rrect.outerRect));
   }
 
   @override
@@ -530,6 +535,7 @@ class PdfCanvas implements Canvas {
     // Cor transparente não pinta nada, e o Ghostscript pinta de preto uma
     // forma de alfa 0. Um filtro de cor poderia torná-la visível.
     if (paint.color.a == 0 && paint.colorFilter == null && !paint.invertColors && paint.imageFilter == null) return;
+    bounds = _sort(bounds);
     final stroke = paint.style == PaintingStyle.stroke;
     final outset = stroke ? paint.strokeWidth * 2 + 1 : 1.0;
     // Fora da página: numa tabela longa, o Flutter pinta o fundo e as linhas
@@ -675,9 +681,28 @@ class PdfCanvas implements Canvas {
 
   static const _k = 0.5522847498;
 
+  /// O retângulo com os lados em ordem. O Skia aceita `top` abaixo de `bottom`
+  /// (o `CupertinoActivityIndicator` pinta assim) e troca os dois.
+  static Rect _sort(Rect r) => Rect.fromLTRB(
+    math.min(r.left, r.right),
+    math.min(r.top, r.bottom),
+    math.max(r.left, r.right),
+    math.max(r.top, r.bottom),
+  );
+
+  static RRect _sortRRect(RRect r) => r.left <= r.right && r.top <= r.bottom
+      ? r
+      : RRect.fromRectAndCorners(
+          _sort(r.outerRect),
+          topLeft: r.tlRadius,
+          topRight: r.trRadius,
+          bottomRight: r.brRadius,
+          bottomLeft: r.blRadius,
+        );
+
   void _rrectPath(RRect rrect) {
     // Raios que não cabem no lado encolhem juntos, como o Flutter faz.
-    final r = rrect.scaleRadii();
+    final r = _sortRRect(rrect).scaleRadii();
     final tl = r.tlRadius, tr = r.trRadius, br = r.brRadius, bl = r.blRadius;
     _m(r.left + tl.x, r.top);
     _l(r.right - tr.x, r.top);
@@ -998,10 +1023,15 @@ class PdfCanvas implements Canvas {
   void drawShadow(Path path, Color color, double elevation, bool transparentOccluder) {
     if (elevation <= 0 || color.a == 0) return;
     // A sombra é um desfoque calculado pelo Flutter: rasterizada em volta da
-    // forma, com folga para o espalhamento.
+    // forma, com folga para o espalhamento. O tamanho dela não acompanha a
+    // escala do canvas: é a elevação vezes a densidade da tela, em pixels. A
+    // elevação é corrigida para a resolução desta imagem, e a sombra sai como
+    // na tela, qualquer que seja o aparelho.
+    final local = math.max(_s.m.scale, 1e-6);
+    final screen = ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1;
     _raster(
-      path.getBounds().inflate(elevation * 3 + 2),
-      (c) => c.drawShadow(path, color, elevation, transparentOccluder),
+      path.getBounds().inflate(elevation * 3 / local + 2),
+      (c) => c.drawShadow(path, color, elevation * c.getTransform()[0] / local / screen, transparentOccluder),
       density: 2,
       reason: 'sombra de elevação (drawShadow) rasterizada',
     );
@@ -1138,6 +1168,7 @@ class PdfCanvas implements Canvas {
   /// em alta resolução (só acontece com texto pintado dentro de painters).
   @override
   void drawParagraph(ui.Paragraph paragraph, Offset offset) {
+    if (paragraphWriter?.call(offset) ?? false) return;
     const k = 4.0;
     final w = paragraph.width.isFinite ? math.max(paragraph.width, paragraph.longestLine) : paragraph.longestLine;
     final h = paragraph.height;

@@ -8,5 +8,6 @@ export 'src/document/page_format.dart' show PdfPageFormat;
 export 'src/document/pdf_build_result.dart' show PdfBuildResult;
 export 'src/text/pdf_font.dart' show PdfFont;
 export 'src/widgets/flow_control.dart' show KeepTogether, KeepWithNext, PageBreak, RepeatOnEachPage;
+export 'src/render/errors.dart' show PdfBuildException;
 export 'src/widgets/multi_page.dart' show MultiPage, PdfPageFrameBuilder, PdfPageInfo, PdfSection, SinglePage;
 export 'src/widgets/pdf_document.dart' show PdfDocument;

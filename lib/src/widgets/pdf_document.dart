@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 
 import '../canvas/pdf_canvas.dart';
 import '../document/pdf_build_result.dart';
@@ -10,6 +10,8 @@ import '../document/pdf_writer.dart';
 import '../image/image_writer.dart';
 import '../pagination/section_layout.dart';
 import '../render/async_content.dart';
+import '../render/environment.dart';
+import '../render/errors.dart';
 import '../render/offscreen_tree.dart';
 import '../render/page_painter.dart';
 import '../text/pdf_font.dart';
@@ -43,12 +45,15 @@ class PdfDocument {
     this.keywords,
     this.creator,
     this.creationDate,
+    this.context,
+    this.theme,
     this.textStyle,
+    this.builder,
     this.bundle,
     this.loadTimeout = const Duration(seconds: 15),
   }) : assert(
-         fonts.isNotEmpty || textStyle?.fontFamily != null,
-         'Diga a família padrão em textStyle ou registre uma fonte em fonts.',
+         fonts.isNotEmpty || textStyle?.fontFamily != null || context != null || theme != null,
+         'Passe o context, um theme, a família em textStyle ou uma fonte em fonts.',
        );
 
   /// Fontes além das declaradas no `pubspec.yaml` do app, que a lib carrega
@@ -78,9 +83,36 @@ class PdfDocument {
   /// Data de criação. Sem ela, a hora da geração.
   final DateTime? creationDate;
 
+  /// De onde o documento herda o tema (`Theme.of`), os textos traduzidos
+  /// (`Localizations.of`) e o idioma, como um diálogo aberto dali. Só é lido
+  /// quando a geração começa.
+  ///
+  /// Não herda o resto: `MediaQuery` é o da página, e o que o app põe na
+  /// árvore por conta própria (`BlocProvider`, `Provider`, um
+  /// `InheritedWidget`) vai em [builder].
+  final BuildContext? context;
+
+  /// Tema do documento, no lugar do de [context]. Um app com tema escuro
+  /// precisa de um claro: a página é branca.
+  final ThemeData? theme;
+
   /// Estilo de texto padrão, como um `DefaultTextStyle` em volta de tudo.
-  /// Sem ele: a família da primeira fonte de [fonts], tamanho 10, preto.
+  ///
+  /// Com [context] ou [theme], completa o `bodyMedium` do tema, que é o padrão
+  /// na tela. Sem eles: a família da primeira fonte de [fonts], tamanho 10,
+  /// preto.
   final TextStyle? textStyle;
+
+  /// Envolve o conteúdo, como o `builder` do `MaterialApp`. Para o que os
+  /// widgets procuram na árvore e o [context] não traz:
+  ///
+  /// ```dart
+  /// builder: (context, child) => BlocProvider.value(value: cubit, child: child),
+  /// ```
+  ///
+  /// É chamado mais de uma vez: para cada parte do documento e para os
+  /// cabeçalhos e rodapés.
+  final TransitionBuilder? builder;
 
   /// Quanto esperar pelas imagens, SVGs e `FutureBuilder`s. O que não
   /// carregar a tempo fica de fora, com aviso.
@@ -99,26 +131,35 @@ class PdfDocument {
 
   /// Gera o PDF e devolve também os avisos, os tempos e as contagens.
   Future<PdfBuildResult> buildWithReport() async {
+    // Antes de qualquer espera: depois, o context pode já ter saído da tela.
+    final environment = PdfEnvironment(
+      context: context,
+      theme: theme,
+      textStyle: textStyle,
+      fallbackFamily: fonts.isEmpty ? null : fonts.first.family,
+      builder: builder,
+    );
     final log = PdfLog();
     final resources = PdfResources();
     final content = PdfAsyncContent(resources, log, timeout: loadTimeout);
     try {
-      return await _build(log, resources, content);
+      return await _build(log, resources, content, environment);
     } finally {
       content.dispose();
     }
   }
 
-  Future<PdfBuildResult> _build(PdfLog log, PdfResources resources, PdfAsyncContent content) async {
+  Future<PdfBuildResult> _build(
+    PdfLog log,
+    PdfResources resources,
+    PdfAsyncContent content,
+    PdfEnvironment environment,
+  ) async {
     final registry = PdfFontRegistry(resources, log);
     for (final f in fonts) {
       registry.register(f.family, f.bytes, faceIndex: f.faceIndex);
     }
     final paragraphs = PdfParagraphPainter(registry, log);
-    final style = textStyle?.fontFamily != null
-        ? textStyle!
-        : TextStyle(fontFamily: fonts.first.family, fontSize: 10, color: const Color(0xFF000000)).merge(textStyle);
-    registry.defaultFamily = style.fontFamily;
 
     final pageOps = <(PdfSection, String)>[];
     final sw = Stopwatch()..start();
@@ -128,33 +169,40 @@ class PdfDocument {
       pages,
       mount: (widget, section, {height}) async {
         final tree = await OffscreenTree.mount(
-          DefaultTextStyle(style: style, child: widget),
+          widget,
           width: section.contentWidth,
           height: height,
           mediaSize: section.format.size,
+          environment: environment,
           content: content,
         );
+        final family = environment.style.fontFamily;
+        registry.defaultFamily = family;
         // Famílias usadas no texto e ainda não registradas: do pubspec do app.
         await registry.loadFromManifest({
-          style.fontFamily!,
+          ?family,
           ...PdfParagraphPainter.familiesIn(tree.root),
           ...content.fontFamilies,
         }, bundle ?? rootBundle);
         return tree;
       },
-      baseFontSize: style.fontSize ?? 14,
+      baseFontSize: () => environment.style.fontSize ?? 14,
       warn: log.add,
     );
     final layoutTime = sw.elapsed;
+    if (environment.inheritedDarkTheme) {
+      log.add('o tema do app é escuro e a página é branca: passe um tema claro em PdfDocument.theme');
+    }
 
     // 2. Pinta cada página como uma janela sobre o conteúdo contínuo.
     sw.reset();
+    final errors = PdfErrorCollector();
     try {
       for (final layout in layouts) {
         for (var i = 0; i < layout.slices.length; i++) {
           final canvas = PdfCanvas(resources, log, visibleWindow: Offset.zero & layout.section.format.size)
             ..writeRaw('1 0 0 -1 0 ${PdfWriter.num(layout.section.format.height)} cm\n');
-          PagePainter(canvas, paragraphs, log, content.vectorGraphics).paint(layout, i);
+          errors.guard(() => PagePainter(canvas, paragraphs, log, content.vectorGraphics).paint(layout, i));
           pageOps.add((layout.section, canvas.ops.toString()));
         }
       }
@@ -164,6 +212,9 @@ class PdfDocument {
       }
     }
     final paintTime = sw.elapsed;
+    for (final error in errors.errors) {
+      log.add('erro ao pintar um widget: ${PdfErrorCollector.summary(error)}');
+    }
 
     // 3. Escreve o arquivo.
     sw

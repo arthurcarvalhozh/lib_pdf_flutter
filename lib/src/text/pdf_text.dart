@@ -202,8 +202,13 @@ class PdfParagraphPainter {
   static Set<String> familiesIn(RenderObject root) {
     final families = <String>{};
     void visit(RenderObject o) {
-      if (o is RenderParagraph) {
-        o.text.visitChildren((span) {
+      final text = switch (o) {
+        RenderParagraph() => o.text,
+        RenderEditable() => o.text,
+        _ => null,
+      };
+      if (text != null) {
+        text.visitChildren((span) {
           final style = span.style;
           if (style?.fontFamily case final String f) families.add(f);
           families.addAll(style?.fontFamilyFallback ?? const []);
@@ -228,6 +233,7 @@ class PdfParagraphPainter {
       locale: p.locale,
       strutStyle: p.strutStyle,
       textWidthBasis: p.textWidthBasis,
+      textHeightBehavior: p.textHeightBehavior,
     );
     try {
       _paint(p, tp, offset, canvas, context);
@@ -236,30 +242,41 @@ class PdfParagraphPainter {
     }
   }
 
-  void _paint(RenderParagraph p, TextPainter tp, Offset offset, PdfCanvas canvas, PaintingContext context) {
-    final constraints = p.constraints;
-    final widthMatters = p.softWrap || p.overflow == TextOverflow.ellipsis;
-    final placeholders = <PlaceholderDimensions>[];
-    p.visitChildren((child) {
-      final box = child as RenderBox;
-      final data = box.parentData! as TextParentData;
-      final span = data.span;
-      placeholders.add(
-        span == null
-            ? PlaceholderDimensions.empty
-            : PlaceholderDimensions(
-                size: box.size,
-                alignment: span.alignment,
-                baseline: span.baseline,
-                baselineOffset: span.alignment == PlaceholderAlignment.baseline
-                    ? _baselineOf(box, span.baseline!)
-                    : null,
-              ),
+  /// Escreve o texto de um campo de texto ([RenderEditable]), medido de novo
+  /// com os mesmos parâmetros. Devolve falso se alguma letra não tem fonte.
+  bool paintEditable(RenderEditable e, Offset offset, PdfCanvas canvas) {
+    final text = e.text;
+    if (text == null) return false;
+    final tp = TextPainter(
+      text: text,
+      textAlign: e.textAlign,
+      textDirection: e.textDirection,
+      textScaler: e.textScaler,
+      maxLines: e.maxLines == 1 ? 1 : null,
+      locale: e.locale,
+      strutStyle: e.strutStyle,
+      textWidthBasis: e.textWidthBasis,
+      textHeightBehavior: e.textHeightBehavior,
+    );
+    try {
+      // Um ponto a mais que o cursor, como no Flutter.
+      final available = math.max(0.0, e.constraints.maxWidth - e.cursorWidth - 1);
+      tp.layout(
+        minWidth: e.forceLine ? available : math.min(e.constraints.minWidth, available),
+        maxWidth: e.maxLines == 1 ? double.infinity : available,
       );
-    });
-    if (placeholders.isNotEmpty) tp.setPlaceholderDimensions(placeholders);
-    tp.layout(minWidth: constraints.minWidth, maxWidth: widthMatters ? constraints.maxWidth : double.infinity);
+      final (glyphs, missing, _) = _layOut(text, tp);
+      if (missing.isNotEmpty) return false;
+      _write(glyphs, tp, offset, canvas, truncated: false);
+      return true;
+    } finally {
+      tp.dispose();
+    }
+  }
 
+  /// Os caracteres de [text], na ordem, com a fonte e a posição de cada um; os
+  /// que não têm fonte; e se algum foi cortado.
+  (List<_Glyph>, Set<int>, bool) _layOut(InlineSpan text, TextPainter tp) {
     // Trechos de estilo, na ordem do texto.
     final runs = <_Run>[];
     var cursor = 0;
@@ -279,8 +296,8 @@ class PdfParagraphPainter {
       }
     }
 
-    walk(p.text, null);
-    final plain = p.text.toPlainText(includeSemanticsLabels: false);
+    walk(text, null);
+    final plain = text.toPlainText(includeSemanticsLabels: false);
     final lines = tp.computeLineMetrics();
 
     // Cada caractere com a sua fonte e a posição que o Flutter deu.
@@ -316,7 +333,45 @@ class PdfParagraphPainter {
         i += len;
       }
     }
+    return (glyphs, missing, truncated);
+  }
 
+  void _write(List<_Glyph> glyphs, TextPainter tp, Offset offset, PdfCanvas canvas, {required bool truncated}) {
+    final lines = tp.computeLineMetrics();
+    final painted = _paintedLines(tp, lines);
+    _checkWidths(glyphs, tp.textScaler, truncated);
+    _keepOwnLines(glyphs, tp, offset, canvas);
+    _paintBackgrounds(glyphs, offset, canvas);
+    _paintShadows(glyphs, painted, offset, canvas, tp.textScaler);
+    _paintGlyphs(glyphs, painted, offset, canvas, tp.textScaler);
+    _paintDecorations(glyphs, lines, offset, canvas, tp.textScaler);
+  }
+
+  void _paint(RenderParagraph p, TextPainter tp, Offset offset, PdfCanvas canvas, PaintingContext context) {
+    final constraints = p.constraints;
+    final widthMatters = p.softWrap || p.overflow == TextOverflow.ellipsis;
+    final placeholders = <PlaceholderDimensions>[];
+    p.visitChildren((child) {
+      final box = child as RenderBox;
+      final data = box.parentData! as TextParentData;
+      final span = data.span;
+      placeholders.add(
+        span == null
+            ? PlaceholderDimensions.empty
+            : PlaceholderDimensions(
+                size: box.size,
+                alignment: span.alignment,
+                baseline: span.baseline,
+                baselineOffset: span.alignment == PlaceholderAlignment.baseline
+                    ? _baselineOf(box, span.baseline!)
+                    : null,
+              ),
+      );
+    });
+    if (placeholders.isNotEmpty) tp.setPlaceholderDimensions(placeholders);
+    tp.layout(minWidth: constraints.minWidth, maxWidth: widthMatters ? constraints.maxWidth : double.infinity);
+
+    final (glyphs, missing, truncated) = _layOut(p.text, tp);
     if (missing.isNotEmpty) {
       final sample = (missing.toList()..sort()).take(3).map((c) => 'U+${c.toRadixString(16).toUpperCase()}').join(', ');
       log.add('texto com caractere sem fonte embutível ($sample) rasterizado');
@@ -331,15 +386,10 @@ class PdfParagraphPainter {
       canvas.clipRect(offset & p.size);
     }
 
-    _checkWidths(glyphs, tp.textScaler, truncated);
     final lastGlyph = glyphs.lastOrNull;
-    _keepOwnLines(glyphs, tp, offset, canvas);
-    _paintBackgrounds(glyphs, offset, canvas);
-    _paintShadows(glyphs, lines, offset, canvas, tp.textScaler);
-    _paintGlyphs(glyphs, lines, offset, canvas, tp.textScaler);
-    _paintDecorations(glyphs, lines, offset, canvas, tp.textScaler);
+    _write(glyphs, tp, offset, canvas, truncated: truncated);
     if (truncated && p.overflow == TextOverflow.ellipsis && lastGlyph != null && glyphs.contains(lastGlyph)) {
-      _paintEllipsis(lastGlyph, lines, offset, canvas, tp.textScaler);
+      _paintEllipsis(lastGlyph, _paintedLines(tp, tp.computeLineMetrics()), offset, canvas, tp.textScaler);
     }
     if (p.overflow == TextOverflow.fade && clip) log.add('TextOverflow.fade pintado como corte');
 
@@ -373,6 +423,86 @@ class PdfParagraphPainter {
       return box.getDistanceToBaseline(baseline);
     } finally {
       RenderObject.debugCheckingIntrinsics = previous;
+    }
+  }
+
+  /// As linhas, com a base na altura em que o Flutter escreve.
+  ///
+  /// O `baseline` do `computeLineMetrics` é outra conta: a altura da linha,
+  /// arredondada, menos a descida. O Skia escreve a uma distância inteira, em
+  /// pontos, do topo da linha (a ascensão arredondada), e a diferença entre os
+  /// dois passa de meio ponto. As decorações, sim, usam o primeiro.
+  static List<LineMetrics> _paintedLines(TextPainter tp, List<LineMetrics> lines) {
+    if (lines.isEmpty) return lines;
+    final strut = _strutMetrics(tp);
+    final force = tp.strutStyle?.forceStrutHeight ?? false;
+    double ascentOf(LineMetrics l) {
+      if (strut == null) return l.ascent;
+      return force ? strut.ascent : math.max(l.ascent, strut.ascent);
+    }
+
+    double descentOf(LineMetrics l) {
+      if (strut == null) return l.descent;
+      return force ? strut.descent : math.max(l.descent, strut.descent + strut.halfLeading);
+    }
+
+    // A da primeira linha o Flutter informa: é a única que o
+    // `TextHeightBehavior` muda. Sem ele, a diferença é o espaço entre linhas
+    // que a fonte pede (`lineGap`).
+    final first = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    final gap = tp.textHeightBehavior == null ? math.max(0.0, first - ascentOf(lines.first)) : 0.0;
+    final result = <LineMetrics>[];
+    var top = 0.0;
+    for (final (k, line) in lines.indexed) {
+      final ascent = k == 0 ? first : ascentOf(line) + gap;
+      result.add(
+        LineMetrics(
+          hardBreak: line.hardBreak,
+          ascent: line.ascent,
+          descent: line.descent,
+          unscaledAscent: line.unscaledAscent,
+          height: line.height,
+          width: line.width,
+          left: line.left,
+          baseline: top + (ascent + 0.5).floorToDouble(),
+          lineNumber: line.lineNumber,
+        ),
+      );
+      top = line.baseline + descentOf(line);
+    }
+    return result;
+  }
+
+  /// As medidas do `StrutStyle`, que o Flutter não informa: as de uma linha só
+  /// com ele.
+  static ({double ascent, double descent, double halfLeading})? _strutMetrics(TextPainter tp) {
+    final strut = tp.strutStyle;
+    if (strut == null || strut == StrutStyle.disabled) return null;
+    final probe = TextPainter(
+      text: const TextSpan(text: 'x'),
+      textDirection: TextDirection.ltr,
+      textScaler: tp.textScaler,
+      strutStyle: StrutStyle(
+        fontFamily: strut.fontFamily,
+        fontFamilyFallback: strut.fontFamilyFallback,
+        fontSize: strut.fontSize,
+        height: strut.height,
+        leadingDistribution: strut.leadingDistribution,
+        leading: strut.leading,
+        fontWeight: strut.fontWeight,
+        fontStyle: strut.fontStyle,
+        forceStrutHeight: true,
+      ),
+    )..layout();
+    try {
+      final line = probe.computeLineMetrics().single;
+      return (
+        ascent: probe.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+        descent: probe.height - line.baseline,
+        halfLeading: (strut.leading ?? 0) * tp.textScaler.scale(strut.fontSize ?? 14) / 2,
+      );
+    } finally {
+      probe.dispose();
     }
   }
 
@@ -537,8 +667,8 @@ class PdfParagraphPainter {
         thickness *= multiplier;
         final double y;
         if (kind == TextDecoration.underline) {
-          // A posição do meio do traço, como o FreeType a dá ao Skia.
-          final position = -(font.underlinePosition + font.underlineThickness / 2) * scale;
+          // O Skia centra o traço na posição que a fonte dá.
+          final position = -font.underlinePosition * scale;
           y = baseline + (position > 0 ? position : thickness);
         } else if (kind == TextDecoration.overline) {
           y = baseline - ascent;
