@@ -301,18 +301,25 @@ void main() {
   group('árvore', () {
     testWidgets('MediaQuery tem o tamanho da página', (tester) async {
       Size? size;
+      double? density;
+      bool? still;
       await buildDocument(
         tester,
         () => document([
           Builder(
             builder: (c) {
               size = MediaQuery.sizeOf(c);
+              density = MediaQuery.devicePixelRatioOf(c);
+              still = MediaQuery.disableAnimationsOf(c);
               return const Text('a');
             },
           ),
         ]),
       );
       expect(size, const Size(300, 400));
+      // A variante de maior resolução das imagens, e sem animações.
+      expect(density, 3);
+      expect(still, isTrue);
     });
 
     testWidgets('o builder envolve o conteúdo e alcança o tema', (tester) async {
@@ -397,6 +404,53 @@ void main() {
       await buildDocument(tester, () => document(context: context, [const TextField(autofocus: true)]));
       await tester.pump();
       expect(focus.hasFocus, isTrue);
+    });
+
+    testWidgets('um widget do PDF que pede o foco não o tira da tela', (tester) async {
+      final focus = FocusNode();
+      final asked = FocusNode();
+      addTearDown(focus.dispose);
+      addTearDown(asked.dispose);
+      final context = await pumpApp(tester, children: [TextField(focusNode: focus)]);
+      focus.requestFocus();
+      await tester.pump();
+      var lost = false;
+      focus.addListener(() => lost = lost || !focus.hasFocus);
+      var took = false;
+      asked.addListener(() => took = took || asked.hasFocus);
+      await buildDocument(
+        tester,
+        () => document(context: context, [
+          // Pede o foco com a árvore do PDF montada.
+          FutureBuilder(
+            future: Future<void>.delayed(const Duration(milliseconds: 5)),
+            builder: (_, snapshot) {
+              if (snapshot.connectionState == ConnectionState.done) asked.requestFocus();
+              return Focus(focusNode: asked, child: const Text('a'));
+            },
+          ),
+        ]),
+      );
+      await tester.pump();
+      expect(took, isFalse);
+      expect(lost, isFalse);
+      expect(focus.hasFocus, isTrue);
+    });
+
+    testWidgets('dentro do documento, as animações estão paradas', (tester) async {
+      bool? ticking;
+      await buildDocument(
+        tester,
+        () => document([
+          Builder(
+            builder: (context) {
+              ticking = TickerMode.valuesOf(context).enabled;
+              return const Text('a');
+            },
+          ),
+        ]),
+      );
+      expect(ticking, isFalse);
     });
 
     testWidgets('a tela continua viva durante a geração', (tester) async {
