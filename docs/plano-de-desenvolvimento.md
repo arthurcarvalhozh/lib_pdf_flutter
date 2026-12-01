@@ -3,7 +3,7 @@
 > **O que é:** a análise de como o `package:pdf` (com o `package:printing`) é usado hoje nos dois apps e o plano, dividido em etapas, para escrever uma lib de PDF nossa que o substitua
 > **Para que serve:** alinhar a abordagem, a ordem de trabalho e as decisões em aberto antes de escrever código, e acompanhar o andamento etapa por etapa
 > **Quando consultar:** antes de começar cada etapa (seção 7), e sempre que uma pergunta da seção 11 for respondida
-> **Status:** 30/11/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2 a 9 concluídas; a 10 está conferida no tablet, fora a troca dentro dos apps; a 11 começou pelo NOx e a 12 pelo EBS, os dois em teste (tabela da seção 7.1). Fonte para chinês decidida: uma fonte TrueType dentro de cada app (pergunta 5 da seção 11).
+> **Status:** 01/12/2026. Análise feita (seção 2); pilares definidos pelo usuário (seção 3); abordagem B confirmada pelo usuário (seção 4.2); etapa 1 concluída com a decisão de seguir com B ([prova-de-conceito.md](prova-de-conceito.md)); etapas 2 a 9 concluídas; a 10 está conferida no tablet, fora a troca dentro dos apps; a 11 começou pelo NOx e a 12 pelo EBS, os dois aprovados em teste (tabela da seção 7.1). Por decisão do usuário em 01/12/2026, a migração dos relatórios que faltam fica para depois, sem data. Fonte para chinês: Noto Sans SC dentro de cada app (pergunta 5 da seção 11). Plataforma: só Android (pergunta 6).
 
 ## 1. Contexto
 
@@ -155,7 +155,7 @@ Quando não há captura, o relatório usa o `pw.Chart` do `package:pdf` (`relato
 - **Fontes e idiomas.** O diagnox não carrega fonte no PDF e usa a Helvetica padrão do `package:pdf`. O valvulas carrega a Montserrat Regular e Bold (`_loadPdfTheme`, `relatorio_pdf_service_generico.dart:1076`). Os dois apps têm `zh-CN` entre os idiomas suportados, e nem a Helvetica padrão nem a Montserrat têm glifos chineses, então **o relatório em chinês provavelmente sai com o texto quebrado**. Não gerei um PDF em `zh-CN` para confirmar.
 - **QR raster.** Os dois apps geram o QR como PNG de 100 px via `qr_flutter`. Um QR desenhado em vetor sai nítido em qualquer tamanho.
 - **Preview, salvar e compartilhar** estão duplicados nos dois `*_viewer_service.dart`, com a mesma lógica de pasta de downloads e nome de arquivo sem repetição.
-- **Plataformas.** O valvulas tem as pastas `web/`, `linux/` e `macos/`; o diagnox só `android/` e `ios/`. Falta confirmar se o PDF precisa ser gerado também no web (pergunta 6 da seção 11).
+- **Plataformas.** O valvulas tem as pastas `web/`, `linux/` e `macos/`; o diagnox só `android/` e `ios/`. O PDF só precisa ser gerado no Android (pergunta 6 da seção 11).
 
 ### 2.6 O que da tela não pode ser reaproveitado no PDF
 
@@ -308,14 +308,14 @@ Cada etapa termina com testes e com um PDF de exemplo conferido em quatro leitor
 | 2 | Fundação do pacote | — | concluída em 27/11/2026, com o CI verde no GitHub |
 | 3 | Escritor PDF | — | concluída em 27/11/2026; o `qpdf --check` passou no CI. Acrobat e Android pendentes de conferência (seção 7.5) |
 | 4 | Canvas PDF | P G | concluída em 27/11/2026: os 7 casos visuais batem com a pintura do Flutter no Poppler, no Ghostscript e no PDFium (seção 7.6) |
-| 5 | Texto e fontes | P S | concluída em 27/11/2026: texto real em subset, fallback por caractere, fontes do pubspec, ícones e CJK em CFF; casos de texto batem com o Flutter nos três leitores (seção 7.7). Fonte do chinês: TrueType dentro do app (pergunta 5) |
+| 5 | Texto e fontes | P S | concluída em 27/11/2026: texto real em subset, fallback por caractere, fontes do pubspec, ícones e CJK em CFF; casos de texto batem com o Flutter nos três leitores (seção 7.7). Fonte do chinês: Noto Sans SC dentro do app (pergunta 5) |
 | 6 | Imagens, SVG e QR | P | concluída em 30/11/2026: SVG e QR em vetor, JPEG sem decodificar, espera do carregamento; os SVGs e logos dos dois apps batem com o Flutter (seção 7.8). CI verde em `d9282da` |
 | 7 | Paginação | P S | concluída em 30/11/2026: quebras em qualquer profundidade, cabeçalho de tabela repetido, cabeçalho e rodapé com número e total; a lista de ARLA de 30 etapas e os 100 parâmetros quebram certo (seção 7.9). CI verde em `8fef0d6` |
 | 8 | Cobertura de widgets | P S | concluída em 30/11/2026, CI verde: 167 linhas na tabela, uma por teste ([widgets-suportados.md](widgets-suportados.md)), nenhuma "não suportado"; tema, textos e idioma da tela dentro do PDF (seção 7.10) |
 | 9 | Gráficos nativos | G | concluída em 30/11/2026, com o visual aprovado pelo usuário no mesmo dia (seção 7.11) |
 | 10 | Ligação com o visualizador atual | S | conferida em 30/11/2026 numa cópia dos visualizadores; a troca nos serviços dos apps fica para as etapas 11 e 12 (seção 7.12) |
-| 11 | Migração do diagnox | P S G | em andamento: NOx testado no app pelo usuário em 30/11/2026 ("ficou bom"); as alterações de teste foram descartadas por ele, e nada foi commitado no diagnox (seção 7.13) |
-| 12 | Migração do valvulas | P S G | em andamento: EBS testado e aprovado pelo usuário no tablet em 30/11/2026, fora a cor, numa branch do valvulas já apagada, sem commit; falta a migração para valer (seção 7.14) |
+| 11 | Migração do diagnox | P S G | em andamento: NOx testado no app pelo usuário em 30/11/2026 ("ficou bom"); as alterações de teste foram descartadas por ele, e nada foi commitado no diagnox. Adiada pelo usuário em 01/12/2026 (seção 7.13) |
+| 12 | Migração do valvulas | P S G | em andamento: EBS testado e aprovado pelo usuário no tablet em 30/11/2026, fora a cor, numa branch do valvulas já apagada, sem commit; falta a migração para valer. Adiada pelo usuário em 01/12/2026 (seção 7.14) |
 | 13 | Retirada do `pdf` e guia de uso | S | não iniciada |
 
 ### 7.2 Etapa 0: linha de base
@@ -412,7 +412,7 @@ Sem tradução, com aviso: `drawVertices`, `drawPicture` (rasterizado desde a et
 - [x] Fallback por caractere: a família pedida, depois `fontFamilyFallback`, depois qualquer fonte registrada que tenha o glifo (como o Flutter faz com as fontes do sistema). Um caractere sem fonte nenhuma rasteriza o parágrafo, com aviso.
 - [x] Família não registrada (decidido): fonte padrão e aviso, sem erro. E um aviso novo: se a largura dos glifos no PDF não bate com a que o Flutter mediu, a fonte do PDF não é a que o Flutter usou (texto sairia encavalado), e o aviso diz para carregar a mesma fonte nos dois.
 - [x] Texto dentro de painters de terceiros (`drawParagraph`): rasterização só do trecho, como já fazia; os gráficos da lib (etapa 9) resolvem o caso principal.
-- [x] Fonte para chinês nos apps: decidido em 27/11/2026 (pergunta 5 da seção 11), uma fonte chinesa TrueType dentro de cada app, usada na tela e no PDF. A lib já suporta isso como está; a configuração nos apps entra na migração.
+- [x] Fonte para chinês nos apps: decidido em 27/11/2026 (pergunta 5 da seção 11), uma fonte chinesa TrueType dentro de cada app, usada na tela e no PDF. Em 01/12/2026 o usuário escolheu a Noto Sans SC. A lib já suporta isso como está; a configuração nos apps entra na migração.
 
 **Pronto quando:** um relatório em português e um em chinês saem com o texto certo, copiável, e com as mesmas quebras de linha da tela.
 
@@ -546,6 +546,9 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 
 **Objetivo:** os quatro relatórios do diagnox na lib nova, sem captura de tela.
 
+**Adiada (01/12/2026):** o usuário quer a lib em todos os relatórios que faltam, mas não agora. A cópia do serviço do NOx está em `build/nox_diagnox/`, fora do git: um `flutter clean` a apaga.
+
+- [ ] Noto Sans SC no app: no `pubspec.yaml`, no tema e nos geradores (pergunta 5).
 - [ ] NOx (o menor): escrito, conferido no computador e visto no app pelo usuário ("ficou bom"). O teste foi descartado por ele; falta a migração para valer.
 - [ ] Eficiência do catalisador.
 - [ ] Bomba de ARLA.
@@ -569,6 +572,9 @@ O QR expôs três erros da etapa 4, corrigidos: o getter `Paint.strokeMiterLimit
 
 **Objetivo:** o relatório genérico na lib nova, sem captura nem fatiamento.
 
+**Adiada (01/12/2026):** o usuário quer a lib em todos os relatórios que faltam, mas não agora. O patch do EBS está em `build/ebs_valvulas/`, fora do git: um `flutter clean` o apaga. Em 01/12/2026 ele ainda aplicava na `feature/m10` (`a3a22d1b`).
+
+- [ ] Noto Sans SC no app: no `pubspec.yaml`, no tema (no lugar do `GoogleFonts.notoSansSc()`) e nos geradores (pergunta 5).
 - [ ] EBS: escrito, conferido no computador e aprovado pelo usuário no tablet, fora a cor (pergunta 3). A branch de teste foi apagada a pedido dele; falta a migração para valer.
 - [ ] ECA: continua no serviço de hoje.
 - [ ] Remover a captura por card, o fatiamento, o `package:image` do fluxo e o fallback `pw.Chart`.
@@ -640,12 +646,16 @@ lib_pdf/
 2. ~~**Dependências:** a lib pode depender de outros pacotes (por exemplo `share_plus` e `path_provider` para compartilhar), ou deve depender só do Flutter?~~ **Respondida em 30/11/2026:** ao máximo só o Flutter; o `flutter_svg` pode entrar se não houver outro jeito. Não foi preciso: ele e o `qr_flutter` são só `dev_dependencies`, para os testes.
 3. **Gráficos:** além de linha, quais tipos são necessários (barra, pizza, gauge)? O visual no papel deve ser igual ao da tela (card colorido, linha branca) ou próprio para papel (fundo branco)? **Respondida em 30/11/2026:** só gráficos de linha, com as cores da foto do relatório do Actuall impresso (cartão cinza escuro, aba quase preta, linha branca, faixa do título cinza-claro). Na impressora preto e branco do usuário, as cores do tema do app (roxo e azul-escuro) saem nesses mesmos cinzas; o padrão do cartão é o cinza, e `GraphCardStyle.fromTheme` usa as cores do app. **Revista em 30/11/2026, depois dos testes nos apps:** as cores acompanham as da tela, azul no diagnox e roxo no valvulas. Cada gerador diz as suas, e a lib não muda: no diagnox, `GraphCardStyle(body: Color(0xFF2290FF), tab: Color(0xFF2563EB), divider: Color(0xFFD9D9D9))`, as do SVG do cartão; no valvulas, `GraphCardStyle(body: AppColors.primary, tab: AppColors.secondary, divider: AppColors.surface)`. Conferido no valvulas: o corpo e a aba saem no PDF com os mesmos valores do cartão da tela.
 4. ~~**Preview, salvar e compartilhar:** ficam na lib ou em cada app?~~ **Respondida em 27/11/2026:** o visualizador fica como está hoje, em cada app (`PdfPreview` do `printing`); a lib não tem preview próprio.
-5. ~~**Fontes:** quais famílias os PDFs vão usar? De onde vem a fonte para chinês?~~ **Respondida em 27/11/2026:** opção (b) abaixo, uma fonte chinesa TrueType dentro de cada app, declarada no `pubspec.yaml` e usada como `fontFamilyFallback` no tema, para a tela e o PDF usarem a mesma fonte. A escolha da fonte (Noto Sans SC estática ou Droid Sans Fallback) e a configuração nos apps entram na migração (etapas 11 e 12).
-   *Contexto da decisão.* As famílias são as do `pubspec.yaml` de cada app (Montserrat nos dois, mais a DigitalFont no diagnox), carregadas pela lib sozinhas. Faltava decidir a fonte do chinês. Hoje o app não tem fonte chinesa: na tela, o Android usa a dele (no tablet, a `SECCJK` da Samsung). O PDF precisa da mesma fonte que o Flutter usou para medir. Duas saídas:
+5. ~~**Fontes:** quais famílias os PDFs vão usar? De onde vem a fonte para chinês?~~ **Respondida em 27/11/2026:** opção (b) abaixo, uma fonte chinesa TrueType dentro de cada app, declarada no `pubspec.yaml` e usada como `fontFamilyFallback` no tema, para a tela e o PDF usarem a mesma fonte. A configuração nos apps entra na migração (etapas 11 e 12). **Fonte escolhida em 01/12/2026:** Noto Sans SC.
+   *Contexto da decisão.* As famílias são as do `pubspec.yaml` de cada app (Montserrat nos dois, mais a DigitalFont no diagnox), carregadas pela lib sozinhas. Faltava decidir a fonte do chinês. O diagnox não tem fonte chinesa: na tela, o Android usa a dele (no tablet, a `SECCJK` da Samsung). O PDF precisa da mesma fonte que o Flutter usou para medir. Duas saídas:
    - **(a) fonte do próprio aparelho:** a lib lê a fonte chinesa do sistema em `/system/fonts` (o `PdfFont.file` já lê `.ttc` e CFF; falta só achar o arquivo sozinha pelo `fonts.xml`, o que seria feito com esta escolha). Sem aumentar o app, e o PDF fica igual à tela daquele aparelho. Depende do aparelho: funciona com fontes TrueType e CFF, como a do tablet; aparelhos com a Noto CJK variável (CFF2) precisariam de suporte a CFF2, que ainda não existe. PDFs gerados em aparelhos diferentes podem sair com fontes diferentes.
    - **(b) fonte chinesa no app**, que a lib já suporta como está (por exemplo a Noto Sans SC estática, TrueType, licença OFL; ou a Droid Sans Fallback, Apache 2.0, 3,9 MB): declarada no `pubspec.yaml` e usada como `fontFamilyFallback` no tema, para a tela e o PDF usarem a mesma. O PDF sai igual em todo aparelho e na tela, mas o app cresce alguns MB.
    - **Recomendação:** (b), porque o relatório é um documento e deve sair igual em qualquer tablet; (a) fica como alternativa se o tamanho do app pesar. **Escolhida: (b).**
-6. **Plataformas:** o PDF precisa ser gerado também no web e no desktop do valvulas?
+
+   *Correção e cuidados para a migração (01/12/2026).* Este documento dizia que nenhum dos apps tinha fonte chinesa. O tema do valvulas tem: `GoogleFonts.notoSansSc().fontFamily` como fallback (`app_typography.dart:12`). O arquivo não está no projeto, e o `google_fonts` 6.3.3 o baixa da internet na primeira vez e guarda no aparelho. Lido no código dele e no da lib, sem testar nos apps:
+   - A família que o `google_fonts` registra é `NotoSansSC_regular`, carregada em tempo de execução, e a lib só acha sozinha as do `pubspec.yaml`. Por isso o fallback do tema e o dos geradores precisa ser a família declarada (`NotoSansSC`), também no valvulas.
+   - Os arquivos são TrueType estáticos, com 10,5 MB por peso. Só o Regular basta: a lib e o Flutter engrossam o negrito por conta própria. O Bold em arquivo daria um negrito melhor por mais 10,5 MB. O tamanho no APK não foi medido.
+6. ~~**Plataformas:** o PDF precisa ser gerado também no web e no desktop do valvulas?~~ **Respondida em 01/12/2026:** só Android.
 7. **Componentes de relatório:** com a abordagem B, cada app pode usar os próprios componentes de tela no PDF. Ainda vale ter componentes compartilhados (cabeçalho, seção, tabela chave/valor) na lib?
 8. **Nome e distribuição:** nome do pacote e como os apps vão depender dele (git, pub privado).
 9. ~~**Aparelho de referência** para a linha de base (etapa 0).~~ **Respondida em 27/11/2026:** o tablet SM-X133 ligado ao equipamento.
